@@ -16,6 +16,9 @@ ARG DEBIAN_FRONTEND=noninteractive
 
 # The server: the layer of edge-impulse-server itself, the very blob edge-impulse-npu-runner carries
 COPY --link --from=edge-impulse-server /app/ /app/
+# The CPU builds of the out-of-the-box models
+COPY --chown=arduino:arduino --chmod=755 ./models/ei-ootb-models/arm64/*.eim /models/ootb/ei/
+COPY --chown=arduino:arduino ./models/ei-ootb-models/arm64/*.eim.license /models/ootb/ei/
 
 # Runtime settings expected from the compose file:
 # - the .eim files mounted read-only at /models
@@ -48,3 +51,6 @@ ENV EI_ACCEL=cpu
 
 # Base arguments, the compose file appends the limits of the board in "command"
 ENTRYPOINT ["python3", "/app/inference_server.py", "--socket=/ipc/ei.sock", "--models-dir=/models"]
+
+# Texts of the licenses the models above declare in their SPDX tags
+COPY --from=licenses BSD-3-Clause.txt Apache-2.0.txt LICENSES/

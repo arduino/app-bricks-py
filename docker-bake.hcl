@@ -268,6 +268,7 @@ target "edge-impulse-runner" {
   cache-from = cache_from("edge-impulse-runner")
   cache-to   = cache_to("edge-impulse-runner")
   contexts = merge(
+    { licenses = "LICENSES" },
     parent_context("python-slim"),
     parent_context("edge-impulse-server"),
   )
