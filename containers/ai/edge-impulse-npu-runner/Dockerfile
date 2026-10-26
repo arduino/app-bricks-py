@@ -16,7 +16,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 
 # The server: the layer of edge-impulse-server itself, the very blob edge-impulse-runner carries
 COPY --link --from=edge-impulse-server /app/ /app/
-# The QNN builds of the out-of-the-box models, next to the CPU ones
+# The out-of-the-box models of the NPU boards: the QNN builds and the models that only have a CPU build
 COPY --chown=arduino:arduino --chmod=755 ./models/ei-ootb-models/arm64/*.eim /models/ootb/ei/
 COPY --chown=arduino:arduino ./models/ei-ootb-models/arm64/*.eim.license /models/ootb/ei/
 
