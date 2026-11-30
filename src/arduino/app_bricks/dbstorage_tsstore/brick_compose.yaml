@@ -12,6 +12,8 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:8086:8086"
     volumes:
       - "${APP_HOME:-.}/data/influx-data:/var/lib/influxdb2"
+      # Mounted so that docker does not create an anonymous volume for it
+      - "${APP_HOME:-.}/data/influx-config:/etc/influxdb2"
     environment:
       DOCKER_INFLUXDB_INIT_MODE: setup
       DOCKER_INFLUXDB_INIT_USERNAME: "${DB_USERNAME:-admin}"
