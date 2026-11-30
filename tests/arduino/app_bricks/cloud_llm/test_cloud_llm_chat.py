@@ -341,6 +341,12 @@ def test_init_requires_api_key_for_provider_prefixed_models(model):
         CloudLLM(api_key="", model=model)
 
 
+@pytest.mark.parametrize("model", list(CloudModel))
+def test_init_requires_api_key_for_cloud_model_constants(model):
+    with pytest.raises(ValueError, match="API key is required"):
+        CloudLLM(api_key="", model=model)
+
+
 def test_init_allows_empty_key_for_unprefixed_model(make_llm, fake_model):
     # Unprefixed identifiers (e.g. local/ollama-style) do not require a key.
     llm = make_llm(api_key="", model="local-model")
