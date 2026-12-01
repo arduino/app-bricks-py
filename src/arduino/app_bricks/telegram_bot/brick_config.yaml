@@ -4,5 +4,5 @@ description: A brick to interact with Telegram Bot API
 category: api
 variables:
 - name: TELEGRAM_BOT_TOKEN
-  description: Telegram Bot Token
+  description: Telegram Bot Token. If your code passes its own token, it takes precedence over this one.
   secret: true

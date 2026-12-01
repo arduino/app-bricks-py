@@ -52,7 +52,8 @@ mcp = MCPClient(endpoints=[HTTPEndpoint(name="clock", url="http://mcp-server:808
 
 llm = CloudLLM(
     model="google:gemini-2.5-flash",
-    api_key="YOUR_API_KEY",  # Recommended: set it via the Brick Configuration in App Lab
+    # Uncomment the next line and set your key to override the API key of the Brick Configuration.
+    # api_key="YOUR_API_KEY",
     tools=mcp.get_tools(),
 )
 

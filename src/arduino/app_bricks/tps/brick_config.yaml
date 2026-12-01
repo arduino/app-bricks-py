@@ -7,9 +7,9 @@ version: 1.0.0
 author: Qualcomm
 variables:
   - name: AUTH_KEY
-    description: TPS authentication key
+    description: TPS authentication key. If your code passes its own key, it takes precedence over this one.
     type: string
     secret: true
   - name: AUTH_USER
-    description: TPS authentication user (e.g., "qualcomm-tester-1")
+    description: TPS authentication user (e.g., "qualcomm-tester-1"). If your code passes its own user, it takes precedence over this one.
     type: string

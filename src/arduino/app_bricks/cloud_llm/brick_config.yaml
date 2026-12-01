@@ -4,5 +4,5 @@ description: "Cloud LLM Brick enables seamless integration with cloud-based Larg
 category: text
 variables:
   - name: API_KEY
-    description: API Key for the cloud-based LLM service
+    description: API Key for the cloud-based LLM service. If your code passes its own key, it takes precedence over this one.
     secret: true
