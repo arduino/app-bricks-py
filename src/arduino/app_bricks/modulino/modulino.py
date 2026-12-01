@@ -286,10 +286,7 @@ class Modulino:
         """
         self._started = False  # first: also after a failed stop, start() initializes the Modulino again
         self._stop_worker(join_timeout=1.0)
-        try:
-            Bridge.call("delete_modulino", self.name)
-        except Exception as e:
-            raise ModulinoError(f"modulino {self.name}: cannot stop") from e
+        Bridge.notify("delete_modulino", self.name)
 
     # Helpers for the RPC methods of the modulino, named "<name>:<method>" on the MCU.
     # `what` describes the operation in the error message: "modulino <name>: cannot <what>".
