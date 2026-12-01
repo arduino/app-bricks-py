@@ -182,7 +182,8 @@ class CloudLLM:
             ValueError: If `api_key` is not provided (empty string).
         """
         if api_key == "" and (
-            model.startswith(f"{CloudModelProvider.OPENAI}:")
+            model in list(CloudModel)
+            or model.startswith(f"{CloudModelProvider.OPENAI}:")
             or model.startswith(f"{CloudModelProvider.ANTHROPIC}:")
             or model.startswith(f"{CloudModelProvider.GOOGLE}:")
         ):

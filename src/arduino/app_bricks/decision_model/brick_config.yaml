@@ -18,3 +18,7 @@ variables:
 - name: LLAMA_ARG_THREADS
   description: CPU threads used by the model
   default_value: 4
+- name: GGML_HEXAGON_MM_FWHT
+  description: Enable Hadamard rotation (LLama.cpp only)
+  default_value: 1
+  hidden: true

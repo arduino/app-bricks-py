@@ -25,14 +25,14 @@ This Brick acts as a gateway to powerful AI models hosted in the cloud. It is de
 
 This example initializes the Brick with an OpenAI model and performs a simple chat interaction. 
 
-**Note:** The API key is not hardcoded. It is retrieved automatically from the **Brick Configuration** in App Lab.
+**Note:** The API key is not hardcoded. It is retrieved automatically from the **Brick Configuration** in App Lab. A key passed as `api_key` in the constructor overrides the one in the Brick Configuration.
 
 ```python
 import os
 from arduino.app_bricks.cloud_llm import CloudLLM, CloudModel
 from arduino.app_utils import App
 
-# Initialize the Brick (API key is loaded from configuration)
+# Initialize the Brick (the API key comes from the Brick Configuration)
 llm = CloudLLM(
     model=CloudModel.OPENAI_GPT,
     system_prompt="You are a helpful assistant for an IoT device."
@@ -56,7 +56,7 @@ from arduino.app_bricks.cloud_llm import CloudLLM, CloudModel
 from arduino.app_utils import App
 
 # Initialize with memory enabled (keeps last 10 messages)
-# API Key is retrieved automatically from Brick Configuration
+# The API key comes from the Brick Configuration
 llm = CloudLLM(
     model=CloudModel.ANTHROPIC_CLAUDE
 ).with_memory(max_messages=10)
