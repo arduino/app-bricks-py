@@ -10,6 +10,7 @@ required_devices:
 variables:
   - name: API_KEY
     description: "API Key for the cloud-based Speech to Text service. If your code passes its own key, it takes precedence over this one."
+    secret: true
   - name: LANGUAGE
     description: "Language code for transcription (e.g., en, it)"
     default_value: en
