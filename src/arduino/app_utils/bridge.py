@@ -7,7 +7,6 @@ from functools import wraps
 import inspect
 import os
 import threading
-from typing import Any
 
 from arduino.router_bridge import DEFAULT_ADDRESS
 from arduino.router_bridge import Bridge as RouterBridge
@@ -39,19 +38,6 @@ def _get_bridge() -> RouterBridge:
                 )
             _bridge = bridge
         return _bridge
-
-
-def _call(method_name: str, params: tuple[object, ...], timeout: float | None) -> Any:  # noqa: ANN401  Whatever the peer answers
-    """Calls a method through the shared bridge. A call that cannot be sent because the router is not connected
-    raises ConnectionError, the same error as a call whose connection drops while it waits for the response.
-    """
-    try:
-        return _get_bridge().call(method_name, *params, timeout=timeout)
-    except RuntimeError as e:
-        # The library reports a failed send as a RuntimeError caused by the ConnectionError
-        if isinstance(e.__cause__, ConnectionError):
-            raise ConnectionError(str(e)) from e.__cause__
-        raise
 
 
 class Bridge:
@@ -96,7 +82,7 @@ class Bridge:
             temperature = Bridge.call("get_temperature", "sensor1")
             print(f"Temperature: {temperature}")
         """
-        return _call(method_name, params, timeout)
+        return _get_bridge().call(method_name, *params, timeout=timeout)
 
     @staticmethod
     def provide(method_name: str, handler: Callable[..., object]) -> None:
@@ -229,7 +215,7 @@ def call(method_name: str | None = None, timeout: float | None = 10) -> Callable
             if kwargs:
                 raise TypeError(f"Unexpected {list(kwargs.keys())} keyword args: only positional args are supported.")
 
-            return _call(actual_method_name, args, timeout)
+            return _get_bridge().call(actual_method_name, *args, timeout=timeout)
 
         return wrapper
 
