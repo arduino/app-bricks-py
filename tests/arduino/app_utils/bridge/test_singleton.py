@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from arduino.router_bridge import DEFAULT_ADDRESS
+from arduino.router_bridge import Bridge as RouterBridge
 
 from arduino.app_utils import bridge as bridge_module
 from arduino.app_utils.bridge import Bridge, call, notify, provide
@@ -82,6 +83,46 @@ class TestBridgeFacade(SingletonTestCase):
 
         Bridge.unprovide("c_method")
         self.mock_instance.unprovide.assert_called_once_with("c_method")
+
+
+class TestCallErrors(SingletonTestCase):
+    """A call the router cannot carry fails with ConnectionError, whether it was never sent or its connection dropped."""
+
+    def _decorated(self):
+        @call("a_method")
+        def a_method(): ...
+
+        return a_method
+
+    def test_call_not_sent_while_disconnected_is_a_connection_error(self):
+        not_sent = RuntimeError("Failed to call method 'a_method': Not connected to router, send failed.")
+        not_sent.__cause__ = ConnectionError("Not connected to router, send failed.")
+        self.mock_instance.call.side_effect = not_sent
+
+        for invoke in (lambda: Bridge.call("a_method"), self._decorated()):
+            with self.assertRaises(ConnectionError) as cm:
+                invoke()
+            self.assertIn("a_method", str(cm.exception))
+            self.assertIn("Not connected to router", str(cm.exception))
+
+    def test_other_runtime_errors_are_unchanged(self):
+        nested = RuntimeError("Cannot call 'a_method' from a provided handler")
+        self.mock_instance.call.side_effect = nested
+
+        for invoke in (lambda: Bridge.call("a_method"), self._decorated()):
+            with self.assertRaises(RuntimeError) as cm:
+                invoke()
+            self.assertIs(cm.exception, nested)
+
+    def test_real_bridge_never_connected_raises_connection_error(self):
+        """Pins the library's own behaviour: its send path waits a few seconds for a connection that never comes."""
+        bridge = RouterBridge("tcp://127.0.0.1:9")  # Never connected: no thread, no socket
+        self.addCleanup(bridge.disconnect)
+        bridge_module._bridge = bridge
+
+        with self.assertRaises(ConnectionError) as cm:
+            Bridge.call("a_method", timeout=1)
+        self.assertIn("a_method", str(cm.exception))
 
 
 class TestDecorators(SingletonTestCase):
