@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  UV_VERSION: "0.10.3"
+  UV_VERSION: "0.13.0"
   TASKFILE_VERSION: "3.45.4"
 
 jobs:

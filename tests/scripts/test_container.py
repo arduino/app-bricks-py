@@ -47,7 +47,7 @@ TREE = {
         "base",
         "FROM python:3.13-slim-trixie@sha256:abc AS base\nFROM base AS native\nFROM base AS runtime\nCOPY --from=native /a /a\n",
     ),
-    "aihub-models-runner": ("ai", "FROM ghcr.io/astral-sh/uv:0.10.3 AS uv\n" + parent_from("qairt-common-base")),
+    "aihub-models-runner": ("ai", "FROM ghcr.io/astral-sh/uv:0.13.0 AS uv\n" + parent_from("qairt-common-base")),
     "gesture-recognition-runner": ("ai", parent_from("aihub-models-runner")),
     "ei-models-runner": ("ai", "FROM public.ecr.aws/g7a8t7v6/inference-container:v1.92.3\n"),
 }
@@ -196,7 +196,7 @@ LAYERED = {
     "aihub-framework": ("base", "FROM scratch\nCOPY aihub/ /opt/aihub/\n"),
     "aihub-models-runner": (
         "ai",
-        "FROM ghcr.io/astral-sh/uv:0.10.3 AS uv\n"
+        "FROM ghcr.io/astral-sh/uv:0.13.0 AS uv\n"
         + layer_stage("aihub-framework", "framework")
         + parent_from("qairt-common-base")
         + "COPY --from=framework /opt/aihub/ /opt/aihub/\n",
