@@ -348,7 +348,7 @@ requires-dist = [
     { name = "arduino-app-bricks", extras = ["streamlit-ui"], marker = "extra == 'all'" },
     { name = "arduino-app-bricks", extras = ["telegram-bot"], marker = "extra == 'all'" },
     { name = "arduino-app-bricks", extras = ["web-ui"], marker = "extra == 'all'" },
-    { name = "arduino-router-bridge", specifier = ">=0.5.1" },
+    { name = "arduino-router-bridge", specifier = ">=0.5.3" },
     { name = "cryptography", marker = "extra == 'web-ui'" },
     { name = "deepeval", marker = "extra == 'dev'" },
     { name = "docstring-parser", marker = "extra == 'dev'", specifier = ">=0.16" },
@@ -398,14 +398,14 @@ build = [{ name = "docstring-parser", specifier = ">=0.16" }]
 
 [[package]]
 name = "arduino-router-bridge"
-version = "0.5.1"
+version = "0.5.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "msgpack" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4b/21/e064e44c06a376c4fee1320841713c80379e01e34598a87420944eec3801/arduino_router_bridge-0.5.1.tar.gz", hash = "sha256:c5b55db4db7956b220846ad6fec5787e28b36fbec8698b5378198aca2c5d14f4", size = 38799, upload-time = "2026-10-05T07:24:03.104Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5e/0d/2f5bebf8b8f717a32c5d63bf9fb4e0ff685228eb472a058556f343544245/arduino_router_bridge-0.5.3.tar.gz", hash = "sha256:8ebd610313ac9c9a8809ca3ba7eabce1227a4c6a31a52c018d5ecd317768402b", size = 40323, upload-time = "2026-12-02T16:40:30.004Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5f/15/cc1d289002e1cbc22a269b26c611d85e3f97d55bc67b014ab0ec98908a0b/arduino_router_bridge-0.5.1-py3-none-any.whl", hash = "sha256:f05b317a8894fa83dce123f5f4f6a0ffa92d29cbb76cbae93e4a7fbab7bb4b94", size = 24781, upload-time = "2026-10-05T07:24:01.729Z" },
+    { url = "https://files.pythonhosted.org/packages/46/04/32bceb1f1e20ca1ea0b7ba3c2968cbcced4b13c3ecca0424cdd06b59d71f/arduino_router_bridge-0.5.3-py3-none-any.whl", hash = "sha256:3025baa4818818358ee1a02f4df3734ca7bab11f896efd3dbed898438c0f7e6a", size = 25268, upload-time = "2026-12-02T16:40:28.892Z" },
 ]
 
 [[package]]
