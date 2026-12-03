@@ -1,4 +1,5 @@
 id: arduino:arduino_cloud
 name: Arduino Cloud
+author: Arduino
 description: "Connects to Arduino Cloud"
 category: cloud

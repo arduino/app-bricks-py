@@ -1,5 +1,6 @@
 id: arduino:streamlit_ui
 name: WebUI - Streamlit
+author: Arduino
 description: A simplified user interface based on Streamlit and Python.
 category: ui
 requires_display: webview

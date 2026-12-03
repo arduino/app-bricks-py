@@ -1,5 +1,6 @@
 id: arduino:pose_estimation
 name: Pose Estimation
+author: Arduino
 description: |
   This pose estimation brick analyzes a camera video stream and detects the body poses of up
   to 10 people at a time, locating 17 keypoints per person (eyes, ears, nose, shoulders,

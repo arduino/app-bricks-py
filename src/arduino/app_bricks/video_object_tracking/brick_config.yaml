@@ -1,5 +1,6 @@
 id: arduino:video_object_tracking
 name: Video Object Tracking
+author: Arduino
 description: |
   This object tracking brick utilizes a pre-trained model to track objects on a video stream.
   It follows each object with a stable identity, returning the predicted class labels, counting the distinct objects and the ones crossing a line.

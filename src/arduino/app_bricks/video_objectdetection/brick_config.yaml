@@ -1,5 +1,6 @@
 id: arduino:video_object_detection
 name: Video Object Detection
+author: Arduino
 description: |
   This object detection brick utilizes a pre-trained model to analyze video streams from a camera.
   It identifies objects, returning their predicted class labels, bounding boxes, and confidence scores.

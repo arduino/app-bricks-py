@@ -85,6 +85,7 @@ class ArduinoBrick:
         ai_frameworks_compatibility: list[str] | None = None,
         model_by_boards: list[dict[str, str]] | None = None,
         model_configuration_variables: list[str] | None = None,
+        author: str | None = None,
     ) -> None:
         self.id = id
         self.name = name
@@ -106,6 +107,7 @@ class ArduinoBrick:
         self.ai_frameworks_compatibility: list[str] | None = ai_frameworks_compatibility
         self.model_by_boards: list[dict[str, str]] | None = model_by_boards
         self.model_configuration_variables: list[str] | None = model_configuration_variables
+        self.author: str | None = author
 
     def to_dict(self) -> dict[str, Any]:
         out_dict: dict[str, Any] = {
@@ -116,6 +118,8 @@ class ArduinoBrick:
             "ports": self.ports,
             "category": self.category,
         }
+        if self.author:
+            out_dict["author"] = self.author
         if self.model_name and self.model_name != "":
             out_dict["model_name"] = self.model_name
         if self.requires_display:
@@ -281,6 +285,7 @@ def find_config_yaml(root_path: str | pathlib.Path) -> tuple[list[ArduinoBrick],
                         ai_frameworks_compatibility=config.get("ai_frameworks_compatibility", None),
                         model_by_boards=config.get("model_by_boards", None),
                         model_configuration_variables=config.get("model_configuration_variables", None),
+                        author=config.get("author", None),
                     )
                     discovered_modules.append(mod)
                 except yaml.YAMLError:

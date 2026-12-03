@@ -1,5 +1,6 @@
 id: arduino:image_classification
 name: Image Classification
+author: Arduino
 description: |
   Brick for image classification using a pre-trained model. It processes images and returns the predicted class label and confidence score.
   Brick is designed to work with pre-trained models provided by framework or with custom image classification models trained on Edge Impulse platform. 

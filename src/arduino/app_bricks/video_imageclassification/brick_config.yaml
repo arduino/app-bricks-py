@@ -1,5 +1,6 @@
 id: arduino:video_image_classification
 name: Video Image Classification
+author: Arduino
 description: |
   This image classification brick utilizes a pre-trained model to analyze video streams from a camera.
   It identifies objects, returning their predicted class labels and confidence scores.
