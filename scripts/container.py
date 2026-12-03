@@ -251,7 +251,7 @@ class Containers:
 
 NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*[a-z0-9]$")
 UV_IMAGE_PATTERN = re.compile(r"^FROM\s+(ghcr\.io/astral-sh/uv:\S+)\s+AS\s+uv\s*$", re.MULTILINE)
-DEFAULT_UV_IMAGE = "ghcr.io/astral-sh/uv:0.10.3"
+DEFAULT_UV_IMAGE = "ghcr.io/astral-sh/uv:0.13.0@sha256:cdc6093146eb3ff6a40107b38f008b789e050e77ad87865e381d9917da55a168"
 
 SPDX_HEADER = """# SPDX-FileCopyrightText: Copyright (C) Arduino s.r.l. and/or its affiliated companies
 #
