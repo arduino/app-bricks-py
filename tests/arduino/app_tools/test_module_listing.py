@@ -112,3 +112,11 @@ def test_variables_without_a_name_are_skipped(tmp_path):
     brick = ArduinoBrick("arduino:foo", "Foo", "A brick", [], str(tmp_path), "", env_variables=variables)
 
     assert brick.to_dict()["variables"] == [{"name": "OK"}]
+
+
+def test_brick_to_dict_lists_the_author_only_when_set(tmp_path):
+    with_author = ArduinoBrick("arduino:foo", "Foo", "A brick", [], str(tmp_path), "", author="Arduino")
+    without_author = ArduinoBrick("arduino:bar", "Bar", "A brick", [], str(tmp_path), "")
+
+    assert with_author.to_dict()["author"] == "Arduino"
+    assert "author" not in without_author.to_dict()

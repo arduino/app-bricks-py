@@ -1,5 +1,6 @@
 id: arduino:ocr
 name: OCR
+author: Arduino
 description: |
   This OCR brick extracts the text visible in an image using the EasyOCR model
   accelerated on the board's NPU.

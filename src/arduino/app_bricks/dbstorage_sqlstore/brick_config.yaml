@@ -1,4 +1,5 @@
 id: arduino:dbstorage_sqlstore
 name: Database - SQL
+author: Arduino
 description: "Simplified database storage layer for Arduino sensor data using SQLite local database."
 category: storage

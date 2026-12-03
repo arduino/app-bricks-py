@@ -1,5 +1,6 @@
 id: arduino:llm
 name: Large Language Model - Text
+author: Arduino
 description: "Large Language Model Brick enables seamless integration with locally hosted text LLMs for advanced AI capabilities in your Arduino projects."
 category: text
 requires_services:

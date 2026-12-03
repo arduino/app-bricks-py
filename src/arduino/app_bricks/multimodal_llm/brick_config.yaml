@@ -1,5 +1,6 @@
 id: arduino:multimodal_llm
 name: Large Language Model - Multimodal
+author: Arduino
 description: "Multimodal Language Model Brick lets your Arduino projects chat with a locally hosted AI model using text, images and audio."
 category: text
 requires_services: ["arduino:llamacpp"]

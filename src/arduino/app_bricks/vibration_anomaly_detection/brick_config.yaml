@@ -1,5 +1,6 @@
 id: arduino:vibration_anomaly_detection
 name: Vibration Anomaly detection
+author: Arduino
 description: |
   This Brick is designed for vibration anomaly detection and recognition, leveraging pre-trained models.
   It takes input from sensors (accelerometer) to identify possible anomalies based on vibration patterns.
