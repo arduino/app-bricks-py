@@ -1,5 +1,6 @@
 id: arduino:tts
 name: Text-to-Speech (TTS)
+author: Arduino
 description: Text-to-Speech brick for offline speech synthesis
 category: audio
 supported_boards: ["ventunoq"]

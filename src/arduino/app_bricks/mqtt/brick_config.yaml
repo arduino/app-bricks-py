@@ -1,4 +1,5 @@
 id: arduino:mqtt
 name: MQTT Connector
+author: Arduino
 description: "MQTT connector module. Acts as a client for receiving and publishing messages to an MQTT broker."
 disabled: true
