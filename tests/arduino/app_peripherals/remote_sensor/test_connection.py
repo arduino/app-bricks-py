@@ -105,11 +105,17 @@ SECURITY_MODES = [(None, False), (TEST_SECRET, False), (TEST_SECRET, True)]
 async def test_connected_at_first_valid_message(secret, encrypt):
     """Test that the client is connected when its first valid message arrives, not when the socket opens."""
     loop = asyncio.get_running_loop()
-    connected = asyncio.Event()
+    streaming = asyncio.Event()
+    statuses = []
     codec = BPPCodec(secret or "", encrypt)
 
+    def status_callback(status: str, info: dict):
+        statuses.append(status)
+        if status == "streaming":
+            loop.call_soon_threadsafe(streaming.set)
+
     sensor = RemoteSensor(port=0, secret=secret, encrypt=encrypt)
-    sensor.on_status_changed(lambda status, info: loop.call_soon_threadsafe(connected.set) if status == "connected" else None)
+    sensor.on_status_changed(status_callback)
     sensor.start()
 
     async with websockets.connect(sensor.url) as ws:
@@ -117,7 +123,9 @@ async def test_connected_at_first_valid_message(secret, encrypt):
         assert sensor.status == "disconnected"
 
         await ws.send(codec.encode(b"{}"))
-        await asyncio.wait_for(connected.wait(), timeout=2)
+        # The sensor reports "connected" and then "streaming" from its own thread, so wait for the second one
+        await asyncio.wait_for(streaming.wait(), timeout=2)
+        assert statuses == ["connected", "streaming"]
         assert sensor.status == "streaming"
 
     sensor.stop()
