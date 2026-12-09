@@ -1,6 +1,6 @@
 ggml-cpu: Q4_K, Q5_K and Q6_K 8x8 repack kernels for AArch64 without dotprod (e.g. Cortex-A53)
 
-llama.cpp branch cpu-arm-repack-kquants-no-dotprod at bcc992051 (3 commits on upstream/master 36d818e16) as one diff.
+llama.cpp PR ggml-org/llama.cpp#33374, commit c5ea02439 on upstream/master 32da68d07.
 Prefetch in the Q6_K kernels only. Not selected on Apple, as the merged Q4_0/Q8_0 kernels.
 ---
  ggml/src/ggml-cpu/arch/arm/repack.cpp | 552 +++++++++++++++++++++++++++++++++-
@@ -8,19 +8,19 @@ Prefetch in the Q6_K kernels only. Not selected on Apple, as the merged Q4_0/Q8_
  2 files changed, 578 insertions(+), 1 deletion(-)
 
 diff --git a/ggml/src/ggml-cpu/arch/arm/repack.cpp b/ggml/src/ggml-cpu/arch/arm/repack.cpp
-index f1092486b7..1127e98216 100644
+index 66770ff38..22e2b1d8e 100644
 --- a/ggml/src/ggml-cpu/arch/arm/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/arm/repack.cpp
-@@ -24,7 +24,7 @@
- 
- #define UNUSED GGML_UNUSED
+@@ -42,7 +42,7 @@ static inline svint32_t pairwise_add_8xi32_sve1(svint32_t v) {
+ }
+ #endif // defined(__ARM_FEATURE_SVE)
  
 -#if defined(__aarch64__) && defined(__ARM_NEON) && (defined(__ARM_FEATURE_MATMUL_INT8) || defined(__ARM_FEATURE_DOTPROD))
 +#if defined(__aarch64__) && defined(__ARM_NEON)
  // Helper for decoding scales and mins of Q4_K and Q5_K block formats
  static inline void decode_q_Kx8_6bit_scales(const uint8_t * scales_in, int16x8_t * out_mins, int8_t * out_scales) {
      constexpr uint32_t kmask1 = 0x3f3f3f3f;
-@@ -128,6 +128,84 @@ static inline int32x4_t ggml_hsum_4x_s16(const int16x8_t * acc) {
+@@ -146,6 +146,84 @@ static inline int32x4_t ggml_hsum_4x_s16(const int16x8_t * acc) {
  static inline int32x4_t ggml_hsum_4x_s32(const int32x4_t * acc) {
      return vpaddq_s32(vpaddq_s32(acc[0], acc[1]), vpaddq_s32(acc[2], acc[3]));
  }
@@ -105,7 +105,7 @@ index f1092486b7..1127e98216 100644
  #endif
  
  void ggml_quantize_mat_q8_0_4x4(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, int64_t k) {
-@@ -1033,6 +1111,78 @@ void ggml_gemv_q4_K_8x8_q8_K(int                        n,
+@@ -1051,6 +1129,78 @@ void ggml_gemv_q4_K_8x8_q8_K(int                        n,
      }  // for x
      return;
  #endif  // defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
@@ -184,7 +184,7 @@ index f1092486b7..1127e98216 100644
      ggml_gemv_q4_K_8x8_q8_K_generic(n, s, bs, vx, vy, nr, nc);
  }
  
-@@ -1479,6 +1629,81 @@ void ggml_gemv_q5_K_8x8_q8_K(int                        n,
+@@ -1497,6 +1647,81 @@ void ggml_gemv_q5_K_8x8_q8_K(int                        n,
      }  // for x
      return;
  #endif  // defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
@@ -266,7 +266,7 @@ index f1092486b7..1127e98216 100644
      ggml_gemv_q5_K_8x8_q8_K_generic(n, s, bs, vx, vy, nr, nc);
  }
  
-@@ -1869,6 +2094,67 @@ void ggml_gemv_q6_K_8x8_q8_K(int                        n,
+@@ -2329,6 +2554,67 @@ void ggml_gemv_q6_K_8x8_q8_K(int                        n,
      }  // for x
      return;
  #endif  // defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
@@ -334,7 +334,7 @@ index f1092486b7..1127e98216 100644
      ggml_gemv_q6_K_8x8_q8_K_generic(n, s, bs, vx, vy, nr, nc);
  }
  
-@@ -4728,6 +5014,97 @@ void ggml_gemm_q4_K_8x8_q8_K(int                        n,
+@@ -5188,6 +5474,97 @@ void ggml_gemm_q4_K_8x8_q8_K(int                        n,
      }  // for y
      return;
  #endif  // defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_MATMUL_INT8)
@@ -432,7 +432,7 @@ index f1092486b7..1127e98216 100644
      ggml_gemm_q4_K_8x8_q8_K_generic(n, s, bs, vx, vy, nr, nc);
  }
  
-@@ -4975,6 +5352,100 @@ void ggml_gemm_q5_K_8x8_q8_K(int                        n,
+@@ -5435,6 +5812,100 @@ void ggml_gemm_q5_K_8x8_q8_K(int                        n,
      }  // for y
      return;
  #endif  // defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_MATMUL_INT8)
@@ -533,7 +533,7 @@ index f1092486b7..1127e98216 100644
      ggml_gemm_q5_K_8x8_q8_K_generic(n, s, bs, vx, vy, nr, nc);
  }
  
-@@ -5581,6 +6052,85 @@ void ggml_gemm_q6_K_8x8_q8_K(int                        n,
+@@ -6041,6 +6512,85 @@ void ggml_gemm_q6_K_8x8_q8_K(int                        n,
      }  // for y
      return;
  #endif  // defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_MATMUL_INT8)
@@ -620,7 +620,7 @@ index f1092486b7..1127e98216 100644
  }
  
 diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
-index f515c577cc..7cabc5bd8d 100644
+index f515c577c..7cabc5bd8 100644
 --- a/ggml/src/ggml-cpu/repack.cpp
 +++ b/ggml/src/ggml-cpu/repack.cpp
 @@ -5033,6 +5033,15 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
