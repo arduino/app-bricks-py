@@ -3097,8 +3097,8 @@ models:
  - easy-ocr:
     name : "EasyOCR"
     description: >-
-      EasyOCR is a machine learning model that can recognize text in images.
-      It supports 80+ supported languages and all popular writing scripts.
+      EasyOCR is a machine learning model that detects and recognizes text in images.
+      This version is based on the English recognizer.
     supported_boards: ["ventunoq"]
     bricks:
       - id: "arduino:ocr"
