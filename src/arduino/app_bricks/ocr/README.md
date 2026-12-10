@@ -12,9 +12,11 @@ The OCR Brick allows you to:
 
 ## Features
 
-- Runs the pre-loaded EasyOCR model (CRAFT detector and CRNN recognizer) offline on the Qualcomm® Hexagon™ NPU, with no internet connection or API keys required
+- Runs the pre-loaded EasyOCR model offline on the Qualcomm® Hexagon™ NPU, with no internet connection or API keys required
 - Accepts file paths (`str` or `Path`), encoded image bytes (JPEG or PNG), or NumPy arrays (grayscale, BGR, or BGRA, such as frames from `Camera.capture()`)
-- Returns an `OcrResult` with combined text (`result.text` and `str(result)`) and a `TextDetection` list ordered top to bottom, left to right
+- Returns an `OcrResult` in reading order:
+  - `result.text` (and `str(result)`): the overall combined text
+  - `result.detections`: list of `TextDetection` objects, one per detected text region, each with its own text, confidence, and position
 - Reports both axis-aligned bounding boxes (`bounding_box_xyxy`) and four-vertex polygons (`polygon`) in the input image's pixel coordinates
 - Supports confidence filtering, decoder-level character allowlists, multi-orientation reading, and single-line or multi-line output
 - Downscales large images automatically and applies EXIF orientation when decoding encoded photos
@@ -129,7 +131,7 @@ Use `rotation=90` for text running top to bottom, `270` for bottom to top, `180`
 
 ## Working Principle
 
-The Brick runs a companion `ocr-runner` container alongside your app and sends images over local WebSockets. Both stages of the EasyOCR pipeline (the CRAFT text detector and the CRNN recognizer) run as ONNX models on the Hexagon NPU using pre-compiled context binaries.
+The Brick runs a companion `ocr-runner` container alongside your app and sends images over local WebSockets. Both stages of the EasyOCR pipeline (text detection and text recognition) run as ONNX models on the Hexagon NPU using pre-compiled context binaries.
 
 The bundled recognizer (`english_g2`) supports English letters (`A`–`Z`, `a`–`z`), digits (`0`–`9`), standard ASCII punctuation and symbols, and the Euro sign (`€`). Non-Latin scripts and accented characters are not supported by the built-in model. Line-final punctuation such as `!`, `.`, `/`, or `_` can occasionally be misread or dropped; set `allowlist` when reading constrained text such as digits or codes.
 
