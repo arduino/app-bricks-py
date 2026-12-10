@@ -116,7 +116,7 @@ def answer_about_frame(frame_bytes: bytes, question_wav: bytes) -> str:
 
 ### Enable Conversation Memory
 
-Memory is off by default. Use `with_memory()` when follow-up prompts should keep recent context across calls. Pass `persistence=True` to retain memory across restarts: this uses the `SQLStore` Brick internally, so no extra setup is required. The text of every turn stays in the history, but only the latest message with images or audio keeps that media. In earlier messages, each image is replaced with the text `[image]` and each audio clip with `[audio]`. Persisted history stores only the placeholders.
+Memory is off by default. Use `with_memory()` when follow-up prompts should keep recent context across calls. Pass `persistence=True` to retain memory across restarts. This uses the `SQLStore` Brick internally, so no extra setup is required. The text of every turn stays in the history, but only the latest message with images or audio keeps that media. In earlier messages, each image is replaced with the text `[image]` and each audio clip with `[audio]`. Persisted history stores only the placeholders.
 
 ```python
 from arduino.app_bricks.multimodal_llm import MultimodalLanguageModel
@@ -154,7 +154,7 @@ The `LLAMA_ARG_CTX_SIZE` variable sets the context size of the llama.cpp runner 
 - **`chat(message, images=None, audio=None, reasoning_effort=None)`**: Sends a prompt with optional images and audio, then returns the complete generated response as a string. `reasoning_effort` optionally sets how much a reasoning model thinks before answering, as a discrete level or an integer token budget, when the local runner supports it.
 - **`chat_stream(message, images=None, audio=None)`**: Sends a prompt with optional images and audio, then yields generated text chunks as they arrive.
 - **`stop_stream()`**: Requests cancellation of the active streaming response.
-- **`with_memory(max_messages=0, persistence=None)`**: Enables conversational memory for the instance. `persistence=True` enables persistence with a default database/thread; pass a `MessagePersistence` (importable as `from arduino.app_bricks.cloud_llm.memory import MessagePersistence`) for full control. Set `max_messages` to the number of messages to keep: the default, `0`, keeps no history. Only the latest message with images or audio keeps its media; earlier messages keep only the `[image]` and `[audio]` placeholders.
+- **`with_memory(max_messages=0, persistence=None)`**: Enables conversational memory for the instance. `persistence=True` enables persistence with a default database/thread; pass a `MessagePersistence` (importable as `from arduino.app_bricks.cloud_llm.memory import MessagePersistence`) for full control. Set `max_messages` to the number of messages to keep. The default, `0`, keeps no history. Only the latest message with images or audio keeps its media; earlier messages keep only the `[image]` and `[audio]` placeholders.
 - **`clear_memory()`**: Clears the active conversation history.
 - **`list_models()`**: Returns the model identifiers available on the local inference service.
 - **`get_client()`**: Returns the underlying LangChain chat model, or the `Runnable` that binds it to the registered tools when `tools` are set.
@@ -166,7 +166,7 @@ The `images` argument accepts a list containing:
 - File paths, such as `"street.jpg"`.
 - Encoded image bytes, such as a JPEG frame captured from a camera.
 
-When an image path is used, the file must exist in the application runtime environment. When bytes are used, make sure they represent an encoded image format: raw pixel arrays are not accepted, so convert camera frames to JPEG bytes before passing them to the Brick.
+When an image path is used, the file must exist in the application runtime environment. When bytes are used, make sure they are an encoded image format. Raw pixel arrays are not accepted, so convert camera frames to JPEG bytes before passing them to the Brick.
 
 ## Audio Inputs
 
@@ -191,7 +191,7 @@ Keep clips short: a spoken request of a few seconds works best, while long recor
 
 ### The model could not encode the image or audio input
 
-**Fix:** This can be caused by the model runner running out of memory while encoding the media. Use a shorter audio clip or a smaller image, close other running applications, and check the logs of the models runner `llamacpp-models-runner`.
+**Fix:** The model runner may have run out of memory while encoding the media. Use a shorter audio clip or a smaller image, close other running applications, and check the logs of the models runner `llamacpp-models-runner`.
 
 ### The model follows the spoken instruction instead of the prompt
 
