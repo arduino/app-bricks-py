@@ -1,0 +1,8 @@
+id: arduino:modulino_light
+name: Modulino Light
+description: "Use a Modulino Light (color and ambient light sensor) in your app."
+category: sensor
+requires_sketch_library:
+  - id: Arduino_ModulinoBridge
+    version: 0.1.0
+    include: Arduino_ModulinoBridge.h

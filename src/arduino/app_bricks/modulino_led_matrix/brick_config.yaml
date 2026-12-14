@@ -1,0 +1,8 @@
+id: arduino:modulino_led_matrix
+name: Modulino LED Matrix
+description: "Use a Modulino LED Matrix (12x8 LED matrix) in your app."
+category: miscellaneous
+requires_sketch_library:
+  - id: Arduino_ModulinoBridge
+    version: 0.1.0
+    include: Arduino_ModulinoBridge.h

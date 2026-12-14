@@ -1,0 +1,8 @@
+id: arduino:modulino_movement
+name: Modulino Movement
+description: "Use a Modulino Movement (accelerometer and gyroscope) in your app."
+category: sensor
+requires_sketch_library:
+  - id: Arduino_ModulinoBridge
+    version: 0.1.0
+    include: Arduino_ModulinoBridge.h

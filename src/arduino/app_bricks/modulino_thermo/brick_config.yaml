@@ -1,0 +1,8 @@
+id: arduino:modulino_thermo
+name: Modulino Thermo
+description: "Use a Modulino Thermo (temperature and humidity sensor) in your app."
+category: sensor
+requires_sketch_library:
+  - id: Arduino_ModulinoBridge
+    version: 0.1.0
+    include: Arduino_ModulinoBridge.h

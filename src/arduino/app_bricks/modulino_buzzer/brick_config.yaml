@@ -1,0 +1,8 @@
+id: arduino:modulino_buzzer
+name: Modulino Buzzer
+description: "Use a Modulino Buzzer (buzzer) in your app."
+category: miscellaneous
+requires_sketch_library:
+  - id: Arduino_ModulinoBridge
+    version: 0.1.0
+    include: Arduino_ModulinoBridge.h

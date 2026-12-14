@@ -1,0 +1,8 @@
+id: arduino:modulino_joystick
+name: Modulino Joystick
+description: "Use a Modulino Joystick (joystick with button) in your app."
+category: miscellaneous
+requires_sketch_library:
+  - id: Arduino_ModulinoBridge
+    version: 0.1.0
+    include: Arduino_ModulinoBridge.h
