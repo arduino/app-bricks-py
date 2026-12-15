@@ -6,12 +6,12 @@
 from collections.abc import Callable, Sequence
 from typing import override
 
-from arduino.app_internal.modulino import Modulino, ModulinoError, check_bool, check_callable, check_int
+from arduino.app_internal.modulino import NotifyModulino, ModulinoError, check_bool, check_callable, check_int
 from arduino.app_utils import Bridge
 from arduino.app_utils.ledmatrix import MODULINO_MATRIX, Frame, FrameDesigner
 
 
-class ModulinoLEDMatrix(Modulino):
+class ModulinoLEDMatrix(NotifyModulino):
     """Class to handle a Modulino LED Matrix (12x8 LEDs).
 
     Frames are `Frame` objects of 12x8 pixels (`MODULINO_MATRIX`), create them with `designer()`.
@@ -52,7 +52,7 @@ class ModulinoLEDMatrix(Modulino):
         self._grayscale = False
 
         # Always provided: the MCU notifies (3 unused integers) the end of every animation without loop,
-        # dropped while no callback is set (no dispatcher)
+        # dropped while no callback is set
         try:
             Bridge.provide(f"{self.name}_callback", self._notified_rpc_callback)
         except Exception as e:
@@ -183,8 +183,8 @@ class ModulinoLEDMatrix(Modulino):
         """Call a callback each time an animation without loop ends, after the duration of its last frame.
 
         An animation stopped by `stop_animation()`, `draw()`, `clear()` or a new `play_animation()` does not call it.
-        The callback runs on a thread of this Modulino, not on the main thread of the app, and can call
-        the methods of the Modulini.
+        The callback runs on a thread of this Modulino started by `App.run()`, not on the main thread of the app, and can call
+        the methods of the Modulini. Before `App.run()` the notifications wait, and are delivered when the app starts.
 
         Args:
             callback (Callable[[], object]): Called with no arguments:
@@ -198,8 +198,9 @@ class ModulinoLEDMatrix(Modulino):
         def handler(_unused0: int, _unused1: int, _unused2: int) -> None:
             callback()
 
-        self._start_dispatcher(handler)
+        self._notification_handler = handler
 
     def remove_on_animation_end_callback(self) -> None:
         """Remove the animation end callback."""
-        self._stop_dispatcher()
+        self._notification_handler = None
+        self._drop_notifications()

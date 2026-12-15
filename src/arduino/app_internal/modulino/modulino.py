@@ -3,12 +3,11 @@
 #
 # SPDX-License-Identifier: MPL-2.0
 
-"""Shared code of the Modulino bricks: the base class, the hub, the errors and the notification dispatcher."""
+"""Shared code of the Modulino bricks: the base classes, the hub and the errors."""
 
 import queue
-import threading
 from collections.abc import Callable
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, override
 
 from arduino.app_utils import AppError, Bridge, Logger, brick
 
@@ -53,76 +52,6 @@ def check_bool(name: str, value: object) -> None:
 def check_callable(callback: object) -> None:
     if not callable(callback):
         raise TypeError("callback must be callable")
-
-
-class _NotificationDispatcher:
-    """Calls the callback of one modulino on a thread of its own, one notification at a time and in order.
-
-    The bridge runs every handler of the app on one thread, where the Modulino methods can't be
-    called: the handler only queues the notification and the dispatcher calls the callback, so the
-    callback can call the Modulino methods and a slow callback doesn't delay the other handlers.
-
-    The queue is bounded: when it is full the oldest notification is dropped. With `latest_only`
-    it holds one notification, the latest (a stream of samples, where only the last one counts).
-
-    `stop()` can be called from any thread, the callback included: the dispatcher checks the stop
-    after taking each item, so it calls nothing more, also with notifications still queued.
-    """
-
-    _QUEUE_SIZE = 32
-    _WAKE: tuple[()] = ()  # queued by stop() to wake a dispatcher waiting on an empty queue
-
-    def __init__(self, name: str, handler: Callable[..., object], latest_only: bool = False) -> None:
-        self._name = name
-        self._handler = handler
-        self._latest_only = latest_only
-        self._queue: queue.Queue[tuple[Any, ...]] = queue.Queue(1 if latest_only else self._QUEUE_SIZE)
-        self._stop = threading.Event()  # one per dispatcher: a new subscription never restarts a stopped dispatcher
-        self._dropped = False
-        self._thread = threading.Thread(target=self._run, name=f"Modulino-{name}-dispatcher", daemon=True)
-        self._thread.start()
-
-    def enqueue_message(self, args: tuple[Any, ...]) -> None:
-        """Queue a notification, dropping the oldest one if the queue is full (called on the bridge thread)."""
-        if self._stop.is_set():
-            return
-        while True:
-            try:
-                self._queue.put_nowait(args)
-                return
-            except queue.Full:
-                try:
-                    self._queue.get_nowait()
-                except queue.Empty:
-                    pass  # the dispatcher took it in the meantime
-                if not self._latest_only and not self._dropped:
-                    self._dropped = True
-                    logger.warning(f"modulino {self._name}: the callback is slower than the notifications, the oldest ones are dropped")
-
-    def stop(self, join_timeout: float | None = None) -> None:
-        """Stop the dispatcher: the callback is not called anymore, a running one completes.
-
-        Args:
-            join_timeout (float, optional): Seconds to wait for a running callback to complete,
-                not waited from the dispatcher thread itself. Defaults to None: no wait.
-        """
-        self._stop.set()
-        try:
-            self._queue.put_nowait(self._WAKE)
-        except queue.Full:
-            pass  # not waiting: the dispatcher takes an item and sees the stop
-        if join_timeout is not None and threading.current_thread() is not self._thread:
-            self._thread.join(join_timeout)
-
-    def _run(self) -> None:
-        while True:
-            args = self._queue.get()
-            if self._stop.is_set():
-                return
-            try:
-                self._handler(*args)
-            except Exception:
-                logger.exception(f"modulino {self._name}: the callback raised an exception")
 
 
 class RGBColor(NamedTuple):
@@ -231,8 +160,6 @@ class Modulino:
             raise TypeError("Modulino is a base class: use the class of your Modulino, e.g. ModulinoThermo")
         check_int("i2c_address", i2c_address, 0x00, 0xFF)
         _check_hub_port(hub_port)
-        self._dispatcher: _NotificationDispatcher | None = None  # runs the callback, None without one
-        self._dispatcher_lock = threading.Lock()
         self.i2c_address = i2c_address
         self.hub_address = hub_port.hub_address if hub_port is not None else 0
         self.port = hub_port.port if hub_port is not None else 0
@@ -285,7 +212,6 @@ class Modulino:
             ModulinoError: If the board can't stop the Modulino.
         """
         self._modulino_initialized = False  # first: also after a failed stop, start() initializes the Modulino again
-        self._stop_dispatcher(join_timeout=1.0)
         Bridge.notify("delete_modulino", self.name)
 
     # Helpers for the RPC methods of the modulino, named "<name>:<method>" on the MCU.
@@ -310,43 +236,111 @@ class Modulino:
             raise ModulinoError(f"modulino {self.name}: cannot {what}: read failed")
         return value
 
-    # Callbacks: the bridge calls _notified_rpc_callback, which hands the notification to the dispatcher of the modulino.
 
-    def _start_dispatcher(self, handler: Callable[..., object], latest_only: bool = False) -> None:
-        """Run `handler` on a new dispatcher for each notification, stopping the previous dispatcher."""
-        with self._dispatcher_lock:
-            previous = self._dispatcher
-            self._dispatcher = _NotificationDispatcher(self.name, handler, latest_only)
-        if previous is not None:
-            previous.stop()
+class NotifyModulino(Modulino):
+    """Base class of the Modulini that notify the app: a change of an input, a sample, the end of a move or of an animation.
 
-    def _stop_dispatcher(self, join_timeout: float | None = None) -> None:
-        with self._dispatcher_lock:
-            dispatcher = self._dispatcher
-            self._dispatcher = None
-        if dispatcher is not None:
-            dispatcher.stop(join_timeout)
+    The board sends the notifications through the bridge, whose thread only queues them. `App.run()` starts a loop of
+    the Modulino (`@brick.loop`) that takes them from the queue one at a time, in order, and calls `_on_change` with
+    the values notified. The Modulini that don't notify derive from `Modulino` and have no thread.
 
-    def _notified_rpc_callback(self, *args: Any) -> None:  # noqa: ANN401 the values notified by the MCU
-        """Handler of the notifications of the modulino, on the bridge thread: it only queues them."""
-        dispatcher = self._dispatcher
-        if dispatcher is not None:
-            dispatcher.enqueue_message(args)
+    The notifications that arrive before `App.run()` wait in the queue and are delivered when the app starts.
+    The queue is bounded: when it is full the oldest notification is dropped. A subclass with `_LATEST_ONLY`
+    keeps only the latest one (a stream of samples, where only the last one counts).
+    """
 
-    def _subscribe_notifications(self, what: str, handler: Callable[..., object], period_ms: int, latest_only: bool = False) -> None:
-        """Call `handler` on the dispatcher of the modulino for each notification, started every `period_ms`."""
-        self._start_dispatcher(handler, latest_only)
+    _QUEUE_SIZE = 32
+    _LATEST_ONLY = False
+    _LOOP_TIMEOUT_S = 0.1  # the loop returns at least this often, so App sees the app stopping
+
+    def __init__(self, i2c_address: int, hub_port: ModulinoHubPort | None = None) -> None:
+        """Create the Modulino on the board and start it, see `Modulino`.
+
+        Args:
+            i2c_address (int): The I2C address of the Modulino, 0xFF for autoscan.
+            hub_port (ModulinoHubPort, optional): The hub port the Modulino is connected to. Defaults to None (main bus).
+
+        Raises:
+            TypeError: If an argument has the wrong type.
+            ValueError: If `i2c_address` is not between 0x00 and 0xFF.
+            ModulinoError: If the board can't create the Modulino, or the Modulino doesn't answer.
+        """
+        # Before super().__init__(): a subclass may provide the RPC callback in _begin
+        self._notifications: queue.Queue[tuple[Any, ...]] = queue.Queue(1 if self._LATEST_ONLY else self._QUEUE_SIZE)
+        self._notification_handler: Callable[..., object] | None = None  # called by _on_change, None without one
+        self._dropped = False  # the warning on dropped notifications is logged once
+        super().__init__(i2c_address, hub_port)
+
+    @override
+    def stop(self) -> None:
+        self._notification_handler = None
+        self._drop_notifications()
+        super().stop()
+
+    # The bridge calls _notified_rpc_callback, which queues the notification; the loop of the Modulino calls _on_change.
+
+    def _subscribe_notifications(self, what: str, handler: Callable[..., object], period_ms: int) -> None:
+        """Call `handler` with the values of each notification, which the board checks every `period_ms`."""
+        self._drop_notifications()  # the notifications queued for the previous handler
+        self._notification_handler = handler
         try:
             Bridge.provide(f"{self.name}_callback", self._notified_rpc_callback)
             Bridge.notify("poll_subscribe", self.name, period_ms)
         except Exception as e:
-            self._stop_dispatcher()
+            self._notification_handler = None
             raise ModulinoError(f"modulino {self.name}: cannot {what}") from e
 
     def _unsubscribe_notifications(self, what: str) -> None:
-        """Stop the notifications of the modulino and its dispatcher."""
-        self._stop_dispatcher()
+        """Stop the notifications of the modulino: the queued ones are dropped."""
+        self._notification_handler = None
+        self._drop_notifications()
         try:
             Bridge.notify("poll_unsubscribe", self.name)
         except Exception as e:
             raise ModulinoError(f"modulino {self.name}: cannot {what}") from e
+
+    def _notified_rpc_callback(self, *values: Any) -> None:  # noqa: ANN401 the values notified by the MCU
+        """Handler of the RPC callback of the modulino, on the bridge thread: it only queues the notification.
+
+        A notification without a handler is dropped. When the queue is full the oldest notification is dropped.
+        """
+        if self._notification_handler is None:
+            return
+        while True:
+            try:
+                self._notifications.put_nowait(values)
+                return
+            except queue.Full:
+                try:
+                    self._notifications.get_nowait()
+                except queue.Empty:
+                    pass  # the loop took it in the meantime
+                if not self._LATEST_ONLY and not self._dropped:
+                    self._dropped = True
+                    logger.warning(f"modulino {self.name}: the callback is slower than the notifications, the oldest ones are dropped")
+
+    def _drop_notifications(self) -> None:
+        while True:
+            try:
+                self._notifications.get_nowait()
+            except queue.Empty:
+                return
+
+    @brick.loop
+    def _dispatch_notifications(self) -> None:
+        """Take one notification from the queue and call `_on_change` with its values: run by App in a thread of the Modulino."""
+        try:
+            values = self._notifications.get(timeout=self._LOOP_TIMEOUT_S)
+        except queue.Empty:
+            return  # App calls it again while the app runs
+        try:
+            self._on_change(*values)
+        except Exception:
+            # Caught here: an exception that leaves a loop of a brick ends its thread
+            logger.exception(f"modulino {self.name}: the callback raised an exception")
+
+    def _on_change(self, *values: Any) -> None:  # noqa: ANN401 the values notified by the MCU
+        """Handle a notification, on the loop of the Modulino: call the handler with its values, if there is one."""
+        handler = self._notification_handler
+        if handler is not None:
+            handler(*values)

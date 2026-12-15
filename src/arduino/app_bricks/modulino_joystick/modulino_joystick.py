@@ -5,10 +5,10 @@
 
 from collections.abc import Callable
 
-from arduino.app_internal.modulino import Modulino, ModulinoHubPort, check_callable, check_int
+from arduino.app_internal.modulino import NotifyModulino, ModulinoHubPort, check_callable, check_int
 
 
-class ModulinoJoystick(Modulino):
+class ModulinoJoystick(NotifyModulino):
     """Class to handle a Modulino Joystick."""
 
     _TYPE = "joystick"
@@ -35,8 +35,9 @@ class ModulinoJoystick(Modulino):
         The callback function should have the following signature:
                 def callback(x: int, y: int, button: int) -> None:
 
-        The callback runs on a thread of this Modulino, not on the main thread of the app, and can call
-        the methods of the Modulini. The notifications are queued while it runs: if it is too slow, the oldest are dropped.
+        The callback runs on a thread of this Modulino started by `App.run()`, not on the main thread of the app, and can call
+        the methods of the Modulini. Before `App.run()` the notifications wait, and are delivered when the app starts.
+        The notifications are queued while it runs: if it is too slow, the oldest are dropped.
 
         Args:
             callback (Callable[[int, int, int], object]): The callback function to be called when the joystick state changes.

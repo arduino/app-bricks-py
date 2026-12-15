@@ -5,10 +5,10 @@
 
 from collections.abc import Callable
 
-from arduino.app_internal.modulino import Modulino, ModulinoHubPort, check_callable, check_int
+from arduino.app_internal.modulino import NotifyModulino, ModulinoHubPort, check_callable, check_int
 
 
-class ModulinoDistance(Modulino):
+class ModulinoDistance(NotifyModulino):
     """Class to handle a Modulino Distance (time-of-flight sensor, I2C address 0x29).
 
     Starting it waits up to 50 ms for the first measure, so the first `get_distance()` is already valid.
@@ -58,8 +58,9 @@ class ModulinoDistance(Modulino):
 
         This runs through the Linux side and is not a safety-rated emergency stop.
 
-        The callback runs on a thread of this Modulino, not on the main thread of the app, and can call
-        the methods of the Modulini. The notifications are queued while it runs: if it is too slow, the oldest are dropped.
+        The callback runs on a thread of this Modulino started by `App.run()`, not on the main thread of the app, and can call
+        the methods of the Modulini. Before `App.run()` the notifications wait, and are delivered when the app starts.
+        The notifications are queued while it runs: if it is too slow, the oldest are dropped.
 
         Args:
             threshold_mm (int): The threshold distance in millimeters.

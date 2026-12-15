@@ -5,10 +5,10 @@
 
 from collections.abc import Callable
 
-from arduino.app_internal.modulino import Modulino, ModulinoHubPort, check_callable, check_int
+from arduino.app_internal.modulino import NotifyModulino, ModulinoHubPort, check_callable, check_int
 
 
-class ModulinoKnob(Modulino):
+class ModulinoKnob(NotifyModulino):
     """Class to handle a Modulino Knob."""
 
     _TYPE = "knob"
@@ -37,8 +37,9 @@ class ModulinoKnob(Modulino):
         (1 pressed, 0 released) and the direction, how much the position changed since the previous notification
         (its sign gives the direction of the rotation, 0 when only the button changed).
 
-        The callback runs on a thread of this Modulino, not on the main thread of the app, and can call
-        the methods of the Modulini. The notifications are queued while it runs: if it is too slow, the oldest are dropped.
+        The callback runs on a thread of this Modulino started by `App.run()`, not on the main thread of the app, and can call
+        the methods of the Modulini. Before `App.run()` the notifications wait, and are delivered when the app starts.
+        The notifications are queued while it runs: if it is too slow, the oldest are dropped.
 
         Args:
             callback (Callable[[int, int, int], object]): The callback function to be called when the knob state changes.

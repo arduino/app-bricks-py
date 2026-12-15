@@ -5,10 +5,10 @@
 
 from collections.abc import Callable
 
-from arduino.app_internal.modulino import Modulino, ModulinoHubPort, check_callable, check_int
+from arduino.app_internal.modulino import NotifyModulino, ModulinoHubPort, check_callable, check_int
 
 
-class ModulinoButtons(Modulino):
+class ModulinoButtons(NotifyModulino):
     """Class to handle a Modulino Buttons."""
 
     _TYPE = "buttons"
@@ -46,8 +46,9 @@ class ModulinoButtons(Modulino):
         The callback will report the current state of each button after the change event (1 pressed, 0 released).
         The callback must accept 3 arguments: button_a, button_b, and button_c.
 
-        The callback runs on a thread of this Modulino, not on the main thread of the app, and can call
-        the methods of the Modulini. The notifications are queued while it runs: if it is too slow, the oldest are dropped.
+        The callback runs on a thread of this Modulino started by `App.run()`, not on the main thread of the app, and can call
+        the methods of the Modulini. Before `App.run()` the notifications wait, and are delivered when the app starts.
+        The notifications are queued while it runs: if it is too slow, the oldest are dropped.
 
         Args:
             callback (Callable[[int, int, int], object]): The callback function to be called on button state change.

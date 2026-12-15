@@ -6,7 +6,7 @@
 from collections.abc import Callable
 from typing import NamedTuple
 
-from arduino.app_internal.modulino import Modulino, ModulinoHubPort, check_callable, check_int
+from arduino.app_internal.modulino import NotifyModulino, ModulinoHubPort, check_callable, check_int
 
 
 class MovementSample(NamedTuple):
@@ -30,10 +30,11 @@ class MovementSample(NamedTuple):
     """Angular rate around the Z axis, in degrees per second."""
 
 
-class ModulinoMovement(Modulino):
+class ModulinoMovement(NotifyModulino):
     """Class to handle a Modulino Movement (accelerometer and gyroscope)."""
 
     _TYPE = "movement"
+    _LATEST_ONLY = True  # a stream of samples: only the latest one counts
 
     def __init__(self, i2c_address: int = 0x6A, hub_port: ModulinoHubPort | None = None) -> None:
         """Initialize the ModulinoMovement with the given I2C address.
@@ -76,8 +77,9 @@ class ModulinoMovement(Modulino):
         The callback function will be called with each movement sample as an argument
         at the specified interval.
         To stop sampling, call the `stop_sample` method.
-        The callback runs on a thread of this Modulino, not on the main thread of the app, and can call
-        the methods of the Modulini. If it is slower than the interval, it gets the latest sample: the ones in between are skipped.
+        The callback runs on a thread of this Modulino started by `App.run()`, not on the main thread of the app, and can call
+        the methods of the Modulini. Before `App.run()` the notifications wait, and are delivered when the app starts.
+        If it is slower than the interval, it gets the latest sample: the ones in between are skipped.
 
         Args:
             ms (int): The sampling interval in milliseconds (minimum 100 ms).
@@ -96,7 +98,7 @@ class ModulinoMovement(Modulino):
         def handler(x: float, y: float, z: float, roll: float, pitch: float, yaw: float) -> None:
             callback(MovementSample(x, y, z, roll, pitch, yaw))
 
-        self._subscribe_notifications("start sampling", handler, ms, latest_only=True)
+        self._subscribe_notifications("start sampling", handler, ms)
 
     def stop_sample(self) -> None:
         """Stop sampling movement data.

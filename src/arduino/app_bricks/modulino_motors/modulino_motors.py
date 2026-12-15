@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from typing import Any, NamedTuple, override
 
-from arduino.app_internal.modulino import Modulino, ModulinoError, ModulinoHubPort, check_bool, check_callable, check_int, check_number
+from arduino.app_internal.modulino import NotifyModulino, ModulinoError, ModulinoHubPort, check_bool, check_callable, check_int, check_number
 
 
 class _MotorsConfig(NamedTuple):
@@ -21,7 +21,7 @@ class _MotorsConfig(NamedTuple):
     frequency: int
 
 
-class ModulinoMotors(Modulino):
+class ModulinoMotors(NotifyModulino):
     """Class to handle a Modulino Motors (two DC motors on channels A and B, or one stepper motor).
 
     The modulino starts in DC mode. The stepper methods (`move`, `hold`, `release`, `set_half_step`
@@ -411,8 +411,9 @@ class ModulinoMotors(Modulino):
         Set it before calling `move()`. If a new move starts before the previous one completes,
         the callback is called once, at the end of the last move.
 
-        The callback runs on a thread of this Modulino, not on the main thread of the app, and can call
-        the methods of the Modulini. The notifications are queued while it runs: if it is too slow, the oldest are dropped.
+        The callback runs on a thread of this Modulino started by `App.run()`, not on the main thread of the app, and can call
+        the methods of the Modulini. Before `App.run()` the notifications wait, and are delivered when the app starts.
+        The notifications are queued while it runs: if it is too slow, the oldest are dropped.
 
         Args:
             callback (Callable[[], object]): Called with no arguments:
