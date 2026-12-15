@@ -1981,7 +1981,7 @@ models:
       model_size_mb: 3039
       model_parameters: "4B"
       source: "qualcomm-ai-hub"
-      hw_acceleration_backend: "qnn"
+      hw_acceleration_backend: "genie"
       source-model-id: "qwen3_4b_instruct_2507"
       source-model-url: "https://aihub.qualcomm.com/models/qwen3_4b_instruct_2507"
  - "llamacpp:gemma-4-E2B_q4_0-it":
@@ -2173,7 +2173,7 @@ models:
       model_size_mb: 6488
       model_parameters: "7B"
       source: "qualcomm-ai-hub"
-      hw_acceleration_backend: "qnn"
+      hw_acceleration_backend: "genie"
       source-model-id: "qwen2_5_vl_7b_instruct"
       source-model-url: "https://aihub.qualcomm.com/models/qwen2_5_vl_7b_instruct"
  - "genie:qwen3_vl_4b_instruct":
@@ -2201,7 +2201,7 @@ models:
       model_size_mb: 4166
       model_parameters: "4B"
       source: "qualcomm-ai-hub"
-      hw_acceleration_backend: "qnn"
+      hw_acceleration_backend: "genie"
       source-model-id: "qwen3_vl_4b_instruct"
       source-model-url: "https://aihub.qualcomm.com/models/qwen3_vl_4b_instruct"
  - "genie:qwen3_vl_8b_instruct":
@@ -2229,7 +2229,7 @@ models:
       model_size_mb: 7038
       model_parameters: "8B"
       source: "qualcomm-ai-hub"
-      hw_acceleration_backend: "qnn"
+      hw_acceleration_backend: "genie"
       source-model-id: "qwen3_vl_8b_instruct"
       source-model-url: "https://aihub.qualcomm.com/models/qwen3_vl_8b_instruct"      
  - "llamacpp:Qwen3.5-0.8B-Q4_0-multimodal":

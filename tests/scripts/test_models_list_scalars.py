@@ -21,7 +21,9 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MODELS_LIST_FILES = sorted((REPO_ROOT / "models").glob("models-*.yaml"))
 PARAMETER_COUNT = re.compile(r"\d+(\.\d+)?[KMB]")
-HW_ACCELERATION_BACKENDS = {"cpu", "qnn", "llama.cpp"}
+HW_ACCELERATION_BACKENDS = {"cpu", "qnn", "genie", "llama.cpp"}
+# Model id prefixes that pin the backend: these models, and only these, run on it.
+BACKEND_OF_PREFIX = {"genie:": "genie", "llamacpp:": "llama.cpp"}
 
 
 def _catalog_metadata() -> list[tuple[str, dict]]:
@@ -88,11 +90,13 @@ def test_a_declared_parameter_count_is_a_quoted_count(model_id: str, metadata: d
 
 @pytest.mark.parametrize(("model_id", "metadata"), _catalog_metadata(), ids=[model_id for model_id, _ in _catalog_metadata()])
 def test_every_model_declares_its_hw_acceleration_backend(model_id: str, metadata: dict):
-    """``metadata.hw_acceleration_backend`` is always present and is one of "cpu", "qnn" or
-    "llama.cpp"; every ``llamacpp:`` model, and only those, runs on "llama.cpp"."""
+    """``metadata.hw_acceleration_backend`` is always present and is one of "cpu", "qnn", "genie"
+    or "llama.cpp"; every ``genie:`` model, and only those, runs on "genie", and every
+    ``llamacpp:`` model, and only those, runs on "llama.cpp"."""
     backend = metadata.get("hw_acceleration_backend")
 
     assert backend in HW_ACCELERATION_BACKENDS, (
         f"{model_id}: metadata.hw_acceleration_backend must be one of {sorted(HW_ACCELERATION_BACKENDS)}, got {backend!r}"
     )
-    assert (backend == "llama.cpp") == model_id.startswith("llamacpp:"), f"{model_id}: backend {backend!r} does not match the model id prefix"
+    for prefix, prefix_backend in BACKEND_OF_PREFIX.items():
+        assert (backend == prefix_backend) == model_id.startswith(prefix), f"{model_id}: backend {backend!r} does not match the model id prefix"
