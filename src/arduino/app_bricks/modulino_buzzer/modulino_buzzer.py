@@ -40,7 +40,7 @@ class ModulinoBuzzer(Modulino):
         """
         check_int("frequency", frequency, 0)
         check_int("duration_ms", duration_ms, 0)
-        self._command("play tone", "tone", frequency, duration_ms)
+        self._command_modulino("play tone", "tone", frequency, duration_ms)
 
     def stop_tone(self) -> None:
         """Stop the tone currently playing on the buzzer.
@@ -48,4 +48,4 @@ class ModulinoBuzzer(Modulino):
         Raises:
             ModulinoError: If the board can't stop the tone.
         """
-        self._call("stop tone", "noTone")
+        self._call_modulino("stop tone", "noTone")

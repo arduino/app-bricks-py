@@ -48,7 +48,7 @@ class ModulinoKnob(Modulino):
             ModulinoError: If the board can't start the notifications.
         """
         check_callable(callback)
-        self._subscribe("set callback", callback, 10)
+        self._subscribe_notifications("set callback", callback, 10)
 
     def remove_on_change_callback(self) -> None:
         """Remove the callback function for knob state changes.
@@ -56,7 +56,7 @@ class ModulinoKnob(Modulino):
         Raises:
             ModulinoError: If the board can't stop the notifications.
         """
-        self._unsubscribe("remove callback")
+        self._unsubscribe_notifications("remove callback")
 
     def set_debounce(self, ms: int) -> None:
         """Set the debounce time for the knob modulino.
@@ -70,7 +70,7 @@ class ModulinoKnob(Modulino):
             ModulinoError: If the board can't set the debounce time.
         """
         check_int("ms", ms, 0)
-        self._call("set debounce", "setDebounce", ms)
+        self._call_modulino("set debounce", "setDebounce", ms)
 
     def set_start_position(self, position: int) -> None:
         """Set the start position for the knob modulino.
@@ -84,4 +84,4 @@ class ModulinoKnob(Modulino):
             ModulinoError: If the board can't set the position.
         """
         check_int("position", position, -32768, 32767)
-        self._call("set start position", "setStartPosition", position)
+        self._call_modulino("set start position", "setStartPosition", position)

@@ -47,7 +47,7 @@ class ModulinoPixels(Modulino):
         for name, value in (("r", r), ("g", g), ("b", b)):
             check_int(name, value, 0, 255)
         check_int("brightness", brightness, 0, 100)
-        self._command(f"set LED {idx}", "set", idx, r, g, b, brightness)
+        self._command_modulino(f"set LED {idx}", "set", idx, r, g, b, brightness)
 
     def set_color(self, idx: int, color: tuple[int, int, int], brightness: int = 25) -> None:
         """Set the color and brightness of one LED.
@@ -80,7 +80,7 @@ class ModulinoPixels(Modulino):
             ModulinoError: If the board can't turn the LED off.
         """
         check_int("idx", idx, 0, self.LED_COUNT - 1)
-        self._command(f"clear LED {idx}", "clear", idx)
+        self._command_modulino(f"clear LED {idx}", "clear", idx)
 
     def clear_all_pixels(self) -> None:
         """Turn off all the LEDs.
@@ -88,4 +88,4 @@ class ModulinoPixels(Modulino):
         Raises:
             ModulinoError: If the board can't turn the LEDs off.
         """
-        self._call("clear LEDs", "clearAll")
+        self._call_modulino("clear LEDs", "clearAll")

@@ -38,7 +38,7 @@ class ModulinoButtons(Modulino):
         Raises:
             ModulinoError: If the board can't set the LEDs.
         """
-        self._call("set LEDs", "setLeds", led_a, led_b, led_c)
+        self._call_modulino("set LEDs", "setLeds", led_a, led_b, led_c)
 
     def set_on_change_callback(self, callback: Callable[[int, int, int], object]) -> None:
         """Set the callback function to be called when a button state changes.
@@ -59,7 +59,7 @@ class ModulinoButtons(Modulino):
             ModulinoError: If the board can't start the notifications.
         """
         check_callable(callback)
-        self._subscribe("set callback", callback, 10)
+        self._subscribe_notifications("set callback", callback, 10)
 
     def remove_on_change_callback(self) -> None:
         """Remove the callback function for button state changes.
@@ -67,7 +67,7 @@ class ModulinoButtons(Modulino):
         Raises:
             ModulinoError: If the board can't stop the notifications.
         """
-        self._unsubscribe("remove callback")
+        self._unsubscribe_notifications("remove callback")
 
     def set_debounce(self, ms: int) -> None:
         """Set the debounce time for button state changes.
@@ -81,4 +81,4 @@ class ModulinoButtons(Modulino):
             ModulinoError: If the board can't set the debounce time.
         """
         check_int("ms", ms, 0)
-        self._call("set debounce", "setDebounce", ms)
+        self._call_modulino("set debounce", "setDebounce", ms)

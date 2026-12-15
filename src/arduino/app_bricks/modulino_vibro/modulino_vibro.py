@@ -60,7 +60,7 @@ class ModulinoVibro(Modulino):
         """
         check_int("duration_ms", duration_ms, 0)
         check_int("power", power, self.STOP, self.MAXIMUM)
-        self._command("turn on", "on", duration_ms, power)
+        self._command_modulino("turn on", "on", duration_ms, power)
         if block:
             time.sleep(duration_ms / 1000)
             self.off()
@@ -71,4 +71,4 @@ class ModulinoVibro(Modulino):
         Raises:
             ModulinoError: If the board can't stop the vibration.
         """
-        self._call("turn off", "off")
+        self._call_modulino("turn off", "off")

@@ -66,7 +66,7 @@ class ModulinoMotors(Modulino):
         if steps_per_revolution is not None:
             check_int("steps_per_revolution", steps_per_revolution, 1, 32767)
         self.steps_per_revolution = steps_per_revolution
-        # Reentrant: the setters hold it while _command clears the cache on a failure
+        # Reentrant: the setters hold it while _command_modulino clears the cache on a failure
         self._lock = threading.RLock()
         self._cache: _MotorsConfig | None = None  # None: unknown, read from the module when needed
         super().__init__(i2c_address, hub_port)
@@ -82,17 +82,17 @@ class ModulinoMotors(Modulino):
     # Any failure clears the cache: the module may have been reset or the value may be partly applied.
 
     @override
-    def _command(self, what: str, method: str, *args: Any) -> None:
+    def _command_modulino(self, what: str, method: str, *args: Any) -> None:
         try:
-            super()._command(what, method, *args)
+            super()._command_modulino(what, method, *args)
         except ModulinoError:
             self._clear_cache()
             raise
 
     @override
-    def _read(self, what: str, method: str, *args: Any) -> Any:  # noqa: ANN401 the result type is set by the MCU method
+    def _read_modulino_value(self, what: str, method: str, *args: Any) -> Any:  # noqa: ANN401 the result type is set by the MCU method
         try:
-            return super()._read(what, method, *args)
+            return super()._read_modulino_value(what, method, *args)
         except ModulinoError:
             self._clear_cache()
             raise
@@ -104,7 +104,7 @@ class ModulinoMotors(Modulino):
     def _read_status(self) -> tuple[int, _MotorsConfig]:
         """Read the status from the module and refresh the cache with it."""
         with self._lock:
-            status = self._read("get status", "getStatus")
+            status = self._read_modulino_value("get status", "getStatus")
             self._cache = _MotorsConfig(
                 stepper_mode=bool(status & 0x02),
                 half_step=bool(status & 0x04),
@@ -124,7 +124,7 @@ class ModulinoMotors(Modulino):
     def _set_config(self, what: str, method: str, value: object, **field: object) -> None:
         """Set a value on the board, then update its field of the cache (left unknown if the cache is)."""
         with self._lock:
-            self._command(what, method, value)
+            self._command_modulino(what, method, value)
             if self._cache is not None:
                 self._cache = self._cache._replace(**field)
 
@@ -153,7 +153,7 @@ class ModulinoMotors(Modulino):
         """
         check_bool("enabled", enabled)
         with self._lock:
-            self._command("set stepper mode", "setStepperMode", enabled)
+            self._command_modulino("set stepper mode", "setStepperMode", enabled)
             # The module may change other settings with the mode (e.g. half step): read them again when needed
             self._cache = None
 
@@ -227,7 +227,7 @@ class ModulinoMotors(Modulino):
         Raises:
             ModulinoError: If the board can't read the current.
         """
-        return self._read("get current", "getCurrent", self._CHANNEL_A)
+        return self._read_modulino_value("get current", "getCurrent", self._CHANNEL_A)
 
     def get_current_b(self) -> float:
         """Return the current of channel B (in stepper mode, the current of coil B).
@@ -238,14 +238,14 @@ class ModulinoMotors(Modulino):
         Raises:
             ModulinoError: If the board can't read the current.
         """
-        return self._read("get current", "getCurrent", self._CHANNEL_B)
+        return self._read_modulino_value("get current", "getCurrent", self._CHANNEL_B)
 
     # DC mode
 
     def _set_speed(self, channel: int, percent: int) -> None:
         check_int("percent", percent, -100, 100)
         self._require_dc("set speed")
-        self._command("set speed", "setSpeed", channel, percent)
+        self._command_modulino("set speed", "setSpeed", channel, percent)
 
     def set_speed_a(self, percent: int) -> None:
         """Set the speed of the DC motor on channel A, leaving channel B unchanged.
@@ -283,7 +283,7 @@ class ModulinoMotors(Modulino):
             ModulinoError: If the board can't stop the motors.
         """
         self._require_dc("stop motors")
-        self._command("stop motors", "stop")
+        self._command_modulino("stop motors", "stop")
 
     def set_frequency(self, hz: int) -> None:
         """Set the PWM frequency of the DC motors.
@@ -342,7 +342,7 @@ class ModulinoMotors(Modulino):
         period = int(600000 / (rpm * steps_per_revolution))  # 0.1 ms ticks between steps
         if not 1 <= period <= 65535:
             raise ValueError(f"rpm out of range for {steps_per_revolution} steps per revolution")
-        self._command("move", "move", steps, period, release_ms)
+        self._command_modulino("move", "move", steps, period, release_ms)
         if block:
             while self.is_busy():
                 time.sleep(0.01)
@@ -366,7 +366,7 @@ class ModulinoMotors(Modulino):
             ModulinoError: If the board can't energize the coils.
         """
         self._require_stepper("hold")
-        self._command("hold", "hold")
+        self._command_modulino("hold", "hold")
 
     def release(self) -> None:
         """Release the stepper coils, so the motor turns freely.
@@ -376,7 +376,7 @@ class ModulinoMotors(Modulino):
             ModulinoError: If the board can't release the coils.
         """
         self._require_stepper("release")
-        self._command("release", "release")
+        self._command_modulino("release", "release")
 
     def set_half_step(self, enabled: bool) -> None:
         """Set half step mode: twice the steps per revolution, smoother movement.
@@ -430,7 +430,7 @@ class ModulinoMotors(Modulino):
         def handler(_busy: int, _unused1: int, _unused2: int) -> None:
             callback()
 
-        self._subscribe("set callback", handler, 20)
+        self._subscribe_notifications("set callback", handler, 20)
 
     def remove_on_move_complete_callback(self) -> None:
         """Remove the move complete callback.
@@ -438,4 +438,4 @@ class ModulinoMotors(Modulino):
         Raises:
             ModulinoError: If the board can't stop the notifications.
         """
-        self._unsubscribe("remove callback")
+        self._unsubscribe_notifications("remove callback")

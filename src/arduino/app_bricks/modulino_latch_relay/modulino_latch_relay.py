@@ -42,7 +42,7 @@ class ModulinoLatchRelay(Modulino):
         Raises:
             ModulinoError: If the board can't switch the relay.
         """
-        self._call("set the relay", "set")
+        self._call_modulino("set the relay", "set")
 
     def reset(self) -> None:
         """Turn the relay off (open the circuit).
@@ -50,7 +50,7 @@ class ModulinoLatchRelay(Modulino):
         Raises:
             ModulinoError: If the board can't switch the relay.
         """
-        self._call("reset the relay", "reset")
+        self._call_modulino("reset the relay", "reset")
 
     def get_status(self) -> int:
         """Get the relay status.
@@ -61,4 +61,4 @@ class ModulinoLatchRelay(Modulino):
         Raises:
             ModulinoError: If the board can't read the status.
         """
-        return self._call("get status", "getStatus")
+        return self._call_modulino("get status", "getStatus")

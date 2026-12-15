@@ -34,7 +34,7 @@ class ModulinoThermo(Modulino):
         Raises:
             ModulinoError: If the board can't read the humidity.
         """
-        return self._call("get humidity", "getHumidity")
+        return self._call_modulino("get humidity", "getHumidity")
 
     def get_temperature(self) -> float:
         """Get the temperature.
@@ -45,4 +45,4 @@ class ModulinoThermo(Modulino):
         Raises:
             ModulinoError: If the board can't read the temperature.
         """
-        return self._call("get temperature", "getTemperature")
+        return self._call_modulino("get temperature", "getTemperature")

@@ -60,14 +60,14 @@ class ModulinoMovement(Modulino):
         """
         what = "get movement sample"
         # Data are cached in the MCU: the "update" call refreshes the cache read by the getters below.
-        self._call(what, "update")
+        self._call_modulino(what, "update")
         return MovementSample(
-            x=self._call(what, "getX"),
-            y=self._call(what, "getY"),
-            z=self._call(what, "getZ"),
-            roll=self._call(what, "getRoll"),
-            pitch=self._call(what, "getPitch"),
-            yaw=self._call(what, "getYaw"),
+            x=self._call_modulino(what, "getX"),
+            y=self._call_modulino(what, "getY"),
+            z=self._call_modulino(what, "getZ"),
+            roll=self._call_modulino(what, "getRoll"),
+            pitch=self._call_modulino(what, "getPitch"),
+            yaw=self._call_modulino(what, "getYaw"),
         )
 
     def start_sample(self, ms: int, callback: Callable[[MovementSample], object]) -> None:
@@ -96,7 +96,7 @@ class ModulinoMovement(Modulino):
         def handler(x: float, y: float, z: float, roll: float, pitch: float, yaw: float) -> None:
             callback(MovementSample(x, y, z, roll, pitch, yaw))
 
-        self._subscribe("start sampling", handler, ms, latest_only=True)
+        self._subscribe_notifications("start sampling", handler, ms, latest_only=True)
 
     def stop_sample(self) -> None:
         """Stop sampling movement data.
@@ -104,4 +104,4 @@ class ModulinoMovement(Modulino):
         Raises:
             ModulinoError: If the board can't stop the sampling.
         """
-        self._unsubscribe("stop sampling")
+        self._unsubscribe_notifications("stop sampling")

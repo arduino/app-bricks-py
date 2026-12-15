@@ -37,7 +37,7 @@ class ModulinoLight(Modulino):
         Raises:
             ModulinoError: If the measure fails.
         """
-        return self._read("get lux", "getLux")
+        return self._read_modulino_value("get lux", "getLux")
 
     def get_ambient_light(self) -> int:
         """Get the raw ambient light.
@@ -48,7 +48,7 @@ class ModulinoLight(Modulino):
         Raises:
             ModulinoError: If the measure fails.
         """
-        return self._read("get ambient light", "getAmbientLight")
+        return self._read_modulino_value("get ambient light", "getAmbientLight")
 
     def get_ir(self) -> int:
         """Get the raw infrared light.
@@ -59,7 +59,7 @@ class ModulinoLight(Modulino):
         Raises:
             ModulinoError: If the measure fails.
         """
-        return self._read("get infrared light", "getIR")
+        return self._read_modulino_value("get infrared light", "getIR")
 
     def get_color(self) -> RGBColor:
         """Get the color seen by the sensor.
@@ -71,5 +71,5 @@ class ModulinoLight(Modulino):
             ModulinoError: If the measure fails.
         """
         # The MCU packs the color as 0x00RRGGBB
-        packed: int = self._read("get color", "getColor")
+        packed: int = self._read_modulino_value("get color", "getColor")
         return RGBColor((packed >> 16) & 0xFF, (packed >> 8) & 0xFF, packed & 0xFF)

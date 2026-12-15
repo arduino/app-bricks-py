@@ -43,7 +43,7 @@ class ModulinoDistance(Modulino):
         Raises:
             ModulinoError: If the board can't read the distance.
         """
-        return self._call("get distance", "getDistance")
+        return self._call_modulino("get distance", "getDistance")
 
     def set_threshold_callback(self, threshold_mm: int, callback: Callable[[int, int], object], hysteresis_mm: int = 20) -> None:
         """Call a callback when an object enters or leaves the zone closer than a threshold.
@@ -78,13 +78,13 @@ class ModulinoDistance(Modulino):
         if threshold_mm + hysteresis_mm > 32767:
             raise ValueError(f"threshold_mm + hysteresis_mm must be at most 32767, got {threshold_mm + hysteresis_mm}")
         check_callable(callback)
-        self._command("set threshold", "setThreshold", threshold_mm, hysteresis_mm)
+        self._command_modulino("set threshold", "setThreshold", threshold_mm, hysteresis_mm)
 
         # The MCU notifies 3 integers, the third is unused
         def handler(state: int, distance_mm: int, _unused: int) -> None:
             callback(state, distance_mm)
 
-        self._subscribe("set callback", handler, 20)  # the sensor measures every 20 ms
+        self._subscribe_notifications("set callback", handler, 20)  # the sensor measures every 20 ms
 
     def remove_threshold_callback(self) -> None:
         """Remove the threshold callback.
@@ -92,7 +92,7 @@ class ModulinoDistance(Modulino):
         Raises:
             ModulinoError: If the board can't stop the notifications.
         """
-        self._unsubscribe("remove callback")
+        self._unsubscribe_notifications("remove callback")
 
     def set_debounce(self, ms: int) -> None:
         """Set how long a new state must be stable before the callback is called.
@@ -108,4 +108,4 @@ class ModulinoDistance(Modulino):
             ModulinoError: If the board can't set the debounce time.
         """
         check_int("ms", ms, 0)
-        self._call("set debounce", "setDebounce", ms)
+        self._call_modulino("set debounce", "setDebounce", ms)

@@ -52,9 +52,9 @@ class ModulinoLEDMatrix(Modulino):
         self._grayscale = False
 
         # Always provided: the MCU notifies (3 unused integers) the end of every animation without loop,
-        # dropped while no callback is set (no worker)
+        # dropped while no callback is set (no dispatcher)
         try:
-            Bridge.provide(f"{self.name}_callback", self._notified)
+            Bridge.provide(f"{self.name}_callback", self._notified_rpc_callback)
         except Exception as e:
             raise ModulinoError(f"modulino {self.name}: cannot start") from e
 
@@ -83,7 +83,7 @@ class ModulinoLEDMatrix(Modulino):
         """
         check_bool("enabled", enabled)
         mode = self._MODE_GRAYSCALE if enabled else self._MODE_MONOCHROME
-        self._command("set the mode", "setMode", mode)
+        self._command_modulino("set the mode", "setMode", mode)
         self._grayscale = enabled
 
     def is_grayscale(self) -> bool:
@@ -116,7 +116,7 @@ class ModulinoLEDMatrix(Modulino):
         """
         self._check_frame(frame)
         pixels = frame.to_bytes(self._GRAYSCALE_LEVELS) if self._grayscale else frame.to_bytes()
-        self._command("draw", "draw", pixels)
+        self._command_modulino("draw", "draw", pixels)
 
     def clear(self) -> None:
         """Turn off every LED. A running animation is stopped.
@@ -155,13 +155,13 @@ class ModulinoLEDMatrix(Modulino):
             check_int("duration_ms", duration_ms, 0, 0x7FFFFFFF)
             entries.append([*frame.to_words(), duration_ms])  # 3 words + duration
         what = "play animation"
-        self._call(what, "stop_animation")  # drops the frames of the previous animation
+        self._call_modulino(what, "stop_animation")  # drops the frames of the previous animation
         try:
             for entry in entries:
                 Bridge.notify(f"{self.name}:load_frame", entry)
         except Exception as e:
             raise ModulinoError(f"modulino {self.name}: cannot {what}") from e
-        count = self._call(what, "play_animation", loop)
+        count = self._call_modulino(what, "play_animation", loop)
         if count != len(entries):
             raise ModulinoError(f"modulino {self.name}: cannot {what}: {count} of {len(entries)} frames loaded")
         try:
@@ -177,7 +177,7 @@ class ModulinoLEDMatrix(Modulino):
         Raises:
             ModulinoError: If the board can't stop the animation.
         """
-        self._call("stop animation", "stop_animation")
+        self._call_modulino("stop animation", "stop_animation")
 
     def on_animation_end_callback(self, callback: Callable[[], object]) -> None:
         """Call a callback each time an animation without loop ends, after the duration of its last frame.
@@ -198,8 +198,8 @@ class ModulinoLEDMatrix(Modulino):
         def handler(_unused0: int, _unused1: int, _unused2: int) -> None:
             callback()
 
-        self._start_worker(handler)
+        self._start_dispatcher(handler)
 
     def remove_on_animation_end_callback(self) -> None:
         """Remove the animation end callback."""
-        self._stop_worker()
+        self._stop_dispatcher()
