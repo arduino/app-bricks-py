@@ -7,9 +7,12 @@ from typing import Any
 from collections.abc import AsyncIterator, Iterator
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
-from langchain_core.messages import AIMessageChunk, BaseMessage
-from langchain_core.outputs import ChatGenerationChunk
+from langchain_core.language_models import LanguageModelInput
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
+from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from langchain_openai import ChatOpenAI
+
+from .utils import logger
 
 # Standard OpenAI Responses API streaming events that carry reasoning text.
 # - ``response.reasoning_text.delta`` is emitted by models that expose the raw
@@ -20,6 +23,8 @@ _REASONING_DELTA_EVENTS = (
     "response.reasoning_text.delta",
     "response.reasoning_summary_text.delta",
 )
+
+_RETRY_WITH_PREFILL = "_retry_with_prefill_after_tool"
 
 
 @dataclass
@@ -54,16 +59,131 @@ class ChatOpenAIReasoning(ChatOpenAI):
     are delegated to the standard langchain-openai converter, so regular content
     and tool calls behave exactly as before.
 
-    When the Responses API is not in use (the default Chat Completions path),
-    this class behaves identically to ``ChatOpenAI``.
+    Some models on llama.cpp, such as Gemma 4, can end their turn right after a
+    tool result without answering. With ``prefill_after_tool`` set, an answer to
+    a tool result that has no text and no tool calls is requested once more,
+    with that text as a closed reasoning block at the end of the conversation
+    (llama.cpp ``continue_final_message``), so the model writes its answer after
+    it. The synchronous ``invoke`` and ``stream`` paths do this, on Chat
+    Completions and on the Responses API.
+
+    When the Responses API is not in use (the default Chat Completions path) and
+    ``prefill_after_tool`` is not set, this class behaves identically to ``ChatOpenAI``.
     """
 
-    def _stream(self, *args: Any, **kwargs: Any) -> Iterator[ChatGenerationChunk]:
-        """Route to our reasoning-aware Responses streaming when applicable."""
-        if self._use_responses_api({**kwargs, **self.model_kwargs}):
-            yield from self._stream_responses(*args, **kwargs)
+    prefill_after_tool: str | None = None
+
+    def _get_request_payload(
+        self,
+        input_: LanguageModelInput,
+        *,
+        stop: list[str] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Builds the request payload, ending it with the reasoning prefill when the request is sent again.
+
+        Args:
+            input_ (LanguageModelInput): The conversation to send.
+            stop (list[str] | None): Stop sequences.
+            **kwargs: Request parameters. The internal retry keyword is consumed here and never sent.
+
+        Returns:
+            dict[str, Any]: The payload, with ``messages`` for Chat Completions or ``input`` for the Responses API.
+        """
+        retry_with_prefill = kwargs.pop(_RETRY_WITH_PREFILL, False)
+        payload: dict[str, Any] = super()._get_request_payload(input_, stop=stop, **kwargs)
+        if not retry_with_prefill:
+            return payload
+        if "messages" in payload:
+            payload["messages"] = [*payload["messages"], {"role": "assistant", "content": "", "reasoning_content": self.prefill_after_tool}]
         else:
-            yield from super()._stream(*args, **kwargs)
+            prefill = {"type": "reasoning", "summary": [], "content": [{"type": "reasoning_text", "text": self.prefill_after_tool}]}
+            payload["input"] = [*payload["input"], prefill]
+        payload["extra_body"] = {**(payload.get("extra_body") or {}), "continue_final_message": "content", "add_generation_prompt": False}
+        return payload
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        """Generates the answer, sending the request again with the reasoning prefill when the answer to a tool result is empty.
+
+        Args:
+            messages (list[BaseMessage]): The conversation.
+            stop (list[str] | None): Stop sequences.
+            run_manager (CallbackManagerForLLMRun | None): The callback manager of the run.
+            **kwargs: Request parameters.
+
+        Returns:
+            ChatResult: The answer, or the answer to the request sent again.
+        """
+        result = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        if not self._can_retry_with_prefill(messages) or _has_answer(result.generations[0].message):
+            return result
+        logger.debug("Empty answer to a tool result, sending the request again with the reasoning prefill.")
+        return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs, **{_RETRY_WITH_PREFILL: True})
+
+    def _stream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> Iterator[ChatGenerationChunk]:
+        """Streams the answer, sending the request again with the reasoning prefill when the answer to a tool result is empty.
+
+        While the answer to a tool result is still undecided, chunks without answer text or tool call are
+        held back; reasoning chunks pass at once. The held chunks are released with the first chunk that
+        carries answer text or a tool call, and dropped when the stream ends without one.
+
+        Args:
+            messages (list[BaseMessage]): The conversation.
+            stop (list[str] | None): Stop sequences.
+            run_manager (CallbackManagerForLLMRun | None): The callback manager of the run.
+            **kwargs: Request parameters.
+
+        Yields:
+            ChatGenerationChunk: The chunks of the answer, or of the answer to the request sent again.
+        """
+        if not self._can_retry_with_prefill(messages):
+            yield from self._stream_once(messages, stop, run_manager, **kwargs)
+            return
+
+        held: list[ChatGenerationChunk] = []
+        answering = False
+        for chunk in self._stream_once(messages, stop, run_manager, **kwargs):
+            if answering or "reasoning_content" in chunk.message.additional_kwargs:
+                yield chunk
+            elif _has_answer(chunk.message):
+                answering = True
+                yield from held
+                yield chunk
+            else:
+                held.append(chunk)
+
+        if not answering:
+            logger.debug("Empty answer to a tool result, streaming the request again with the reasoning prefill.")
+            yield from self._stream_once(messages, stop, run_manager, **kwargs, **{_RETRY_WITH_PREFILL: True})
+
+    def _stream_once(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None,
+        run_manager: CallbackManagerForLLMRun | None,
+        **kwargs: Any,
+    ) -> Iterator[ChatGenerationChunk]:
+        """Streams one request, through our reasoning-aware Responses streaming when applicable."""
+        if self._use_responses_api({**kwargs, **self.model_kwargs}):
+            yield from self._stream_responses(messages, stop, run_manager, **kwargs)
+        else:
+            yield from super()._stream(messages, stop, run_manager, **kwargs)
+
+    def _can_retry_with_prefill(self, messages: list[BaseMessage]) -> bool:
+        """Tells whether an empty answer to these messages is requested again with the reasoning prefill."""
+        return bool(self.prefill_after_tool) and bool(messages) and isinstance(messages[-1], ToolMessage)
 
     def _stream_responses(
         self,
@@ -201,3 +321,20 @@ class ChatOpenAIReasoning(ChatOpenAI):
             if "reasoning" in generation_chunk.message.additional_kwargs:
                 state.has_reasoning = True
         return generation_chunk
+
+
+def _has_answer(message: BaseMessage) -> bool:
+    """Tells whether a message, or a streamed chunk of one, carries answer text or a tool call.
+
+    Args:
+        message (BaseMessage): The message or chunk.
+
+    Returns:
+        bool: True if it has text other than whitespace, a tool call (one with malformed arguments included)
+            or a fragment of one.
+    """
+    if isinstance(message, AIMessageChunk) and message.tool_call_chunks:
+        return True
+    if isinstance(message, AIMessage) and (message.tool_calls or message.invalid_tool_calls):
+        return True
+    return bool(message.text.strip())
