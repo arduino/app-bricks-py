@@ -30,10 +30,9 @@ PYTHON_LIBS_DIR="$BASE_DIR/python-libraries"
 INSTALLED_REQUIREMENTS_FILE="$CACHE_DIR/installed_requirements.txt"
 # Bricks installed from the bricks registry. arduino-app-cli mounts the Python
 # module of each one at:
-#   /opt/third-party-bricks/<random_string>/<brick_name>
-# <random_string> is a random folder name arduino-app-cli generates, one per
-# brick. Adding /opt/third-party-bricks/<random_string> to PYTHONPATH lets the
-# app write `from <brick_name> import ...`, as for the bricks in /app/bricks.
+#   /opt/third-party-bricks/<namespace>/<brick_name>
+# Adding /opt/third-party-bricks to PYTHONPATH lets the app write
+# `from <namespace>.<brick_name> import ...`.
 THIRD_PARTY_BRICKS_DIR="/opt/third-party-bricks"
 
 # Set when a dependency install fails: only `prepare` acts on it, starting the
@@ -180,13 +179,12 @@ fi
 
 # Install the requirements of the bricks installed from the registry, after the
 # ones of the app and of its custom bricks. The cache folder is named after
-# <brick_name>, not after <random_string>: the random name may change from a
-# start to the next.
+# <namespace>/<brick_name>: two namespaces can hold a brick with the same name.
 if [ -d "$THIRD_PARTY_BRICKS_DIR" ]; then
   BRICK_DEPS_INSTALLED=0
   for brick_dir in "$THIRD_PARTY_BRICKS_DIR"/*/*; do
     if [ -d "$brick_dir" ]; then
-      install_brick_requirements "$brick_dir" "$CACHE_DIR/third-party-bricks/$(basename "$brick_dir")"
+      install_brick_requirements "$brick_dir" "$CACHE_DIR/third-party-bricks/${brick_dir#"$THIRD_PARTY_BRICKS_DIR"/}"
     fi
   done
 
@@ -215,14 +213,10 @@ if [ -d "$BASE_DIR/bricks" ]; then
     fi
 fi
 
-# Load the bricks installed from the registry, after the custom ones: every
-# /opt/third-party-bricks/<random_string> folder holds the module of one brick.
+# Load the bricks installed from the registry, after the custom ones: the app
+# imports each one as <namespace>.<brick_name>.
 if [ -d "$THIRD_PARTY_BRICKS_DIR" ]; then
-    for mount_dir in "$THIRD_PARTY_BRICKS_DIR"/*; do
-        if [ -d "$mount_dir" ]; then
-            export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$mount_dir"
-        fi
-    done
+    export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$THIRD_PARTY_BRICKS_DIR"
 fi
 
 install_streamlit() {

@@ -5,7 +5,7 @@
 """run.sh of python-apps-base creates the app venv only when the app adds something to the image; `uv venv` costs 0.4 s on the board.
 
 It also serves the bricks installed from the bricks registry, which arduino-app-cli mounts in /opt/third-party-bricks:
-their requirements are installed like the ones of the custom bricks and their folders are added to PYTHONPATH.
+their requirements are installed like the ones of the custom bricks and that folder is added to PYTHONPATH.
 """
 
 import os
@@ -109,12 +109,12 @@ def _python_path(tmp_path: Path) -> list[str]:
     return value.split(":") if value else []
 
 
-def _third_party_brick(tmp_path: Path, mount: str, name: str, requirements: str | None = None) -> Path:
-    """A brick as arduino-app-cli mounts it: /opt/third-party-bricks/<random_string>/<brick_name>/; `mount` is the random string."""
-    brick = _third_party_dir(tmp_path) / mount / name
+def _third_party_brick(tmp_path: Path, namespace: str, name: str, requirements: str | None = None) -> Path:
+    """A brick as arduino-app-cli mounts it: /opt/third-party-bricks/<namespace>/<brick_name>/."""
+    brick = _third_party_dir(tmp_path) / namespace / name
     brick.mkdir(parents=True)
-    (brick / "__init__.py").write_text(f"NAME = '{name}'\n")
-    (brick / "brick_config.yaml").write_text(f"id: acme:{name}\n")
+    (brick / "__init__.py").write_text(f"NAME = '{namespace}.{name}'\n")
+    (brick / "brick_config.yaml").write_text(f"id: {namespace}:{name}\n")
     if requirements is not None:
         (brick / "requirements.txt").write_text(requirements)
     return brick
@@ -217,35 +217,39 @@ def test_without_third_party_bricks_the_python_path_has_only_the_custom_bricks(t
     assert _python_path(tmp_path) == [f"{app}/bricks"]
 
 
-def test_third_party_bricks_are_importable_by_name_after_the_custom_ones(tmp_path: Path):
+def test_third_party_bricks_are_importable_by_namespace_and_name_after_the_custom_ones(tmp_path: Path):
     app = _app(tmp_path, {"bricks/mine/__init__.py": ""})
-    _third_party_brick(tmp_path, "a1b2c3", "camera")
-    _third_party_brick(tmp_path, "d4e5f6", "soil_sensor")
+    _third_party_brick(tmp_path, "acme", "camera")
+    _third_party_brick(tmp_path, "acme", "soil_sensor")
+    _third_party_brick(tmp_path, "other", "camera")
     calls = _run(app, tmp_path)
-    third_party = _third_party_dir(tmp_path)
-    assert _python_path(tmp_path) == [f"{app}/bricks", f"{third_party}/a1b2c3", f"{third_party}/d4e5f6"]
+    assert _python_path(tmp_path) == [f"{app}/bricks", f"{_third_party_dir(tmp_path)}"]
     assert not any(c.startswith(("uv venv", "uv pip")) for c in calls), "bricks without requirements add nothing to install"
-    # The path run.sh built resolves the bricks by their name alone, with no namespace
+    # The path run.sh built resolves the bricks by namespace and name, also two with the same name
     imported = subprocess.run(
-        [sys.executable, "-c", "import camera, soil_sensor; print(camera.NAME, soil_sensor.NAME)"],
+        [
+            sys.executable,
+            "-c",
+            "import acme.camera, acme.soil_sensor, other.camera; print(acme.camera.NAME, acme.soil_sensor.NAME, other.camera.NAME)",
+        ],
         env={**os.environ, "PYTHONPATH": ":".join(_python_path(tmp_path))},
         capture_output=True,
         text=True,
     )
-    assert imported.stdout.split() == ["camera", "soil_sensor"], imported.stderr
+    assert imported.stdout.split() == ["acme.camera", "acme.soil_sensor", "other.camera"], imported.stderr
 
 
 def test_third_party_bricks_alone_are_on_the_python_path(tmp_path: Path):
     app = _app(tmp_path)
-    _third_party_brick(tmp_path, "a1b2c3", "camera")
+    _third_party_brick(tmp_path, "acme", "camera")
     calls = _run(app, tmp_path)
-    assert _python_path(tmp_path) == [f"{_third_party_dir(tmp_path)}/a1b2c3"]
+    assert _python_path(tmp_path) == [f"{_third_party_dir(tmp_path)}"]
     assert not any(c.startswith("uv") for c in calls), "a brick without requirements costs no uv call at start"
 
 
 def test_third_party_brick_requirements_get_a_venv_and_are_installed_after_the_custom_ones(tmp_path: Path):
     app = _app(tmp_path, {"bricks/mine/requirements.txt": "numpy\n"})
-    brick = _third_party_brick(tmp_path, "a1b2c3", "camera", "paho-mqtt==2.2.0\n")
+    brick = _third_party_brick(tmp_path, "acme", "camera", "paho-mqtt==2.2.0\n")
     calls = _run(app, tmp_path)
     assert _venv_created(app, calls), calls
     installs = [c for c in calls if c.startswith("uv pip install")]
@@ -258,47 +262,47 @@ def test_third_party_brick_requirements_get_a_venv_and_are_installed_after_the_c
 
 def test_a_third_party_brick_with_requirements_alone_gets_a_venv(tmp_path: Path):
     app = _app(tmp_path)
-    _third_party_brick(tmp_path, "a1b2c3", "camera", "paho-mqtt==2.2.0\n")
+    _third_party_brick(tmp_path, "acme", "camera", "paho-mqtt==2.2.0\n")
     calls = _run(app, tmp_path)
     assert _venv_created(app, calls), calls
 
 
-def test_third_party_brick_requirements_are_installed_once_whatever_the_mount_folder(tmp_path: Path):
+def test_third_party_brick_requirements_are_installed_once_also_for_the_same_name_in_two_namespaces(tmp_path: Path):
     app = _app(tmp_path)
-    brick = _third_party_brick(tmp_path, "a1b2c3", "camera", "paho-mqtt==2.2.0\n")
+    _third_party_brick(tmp_path, "acme", "camera", "paho-mqtt==2.2.0\n")
+    _third_party_brick(tmp_path, "other", "camera", "numpy\n")
     _run(app, tmp_path)
-    recorded = app / ".cache" / "third-party-bricks" / "camera" / "installed_requirements.txt"
-    assert recorded.read_text() == "paho-mqtt==2.2.0\n"
-    # arduino-app-cli may mount the same brick under another random string at the next start
-    brick.parent.rename(brick.parent.with_name("z9y8x7"))
+    records = app / ".cache" / "third-party-bricks"
+    assert (records / "acme" / "camera" / "installed_requirements.txt").read_text() == "paho-mqtt==2.2.0\n"
+    assert (records / "other" / "camera" / "installed_requirements.txt").read_text() == "numpy\n"
     calls = _run(app, tmp_path)
     assert not any(c.startswith("uv pip install") for c in calls), calls
 
 
 def test_updated_third_party_brick_requirements_are_installed_again(tmp_path: Path):
     app = _app(tmp_path)
-    brick = _third_party_brick(tmp_path, "a1b2c3", "camera", "paho-mqtt==2.2.0\n")
+    brick = _third_party_brick(tmp_path, "acme", "camera", "paho-mqtt==2.2.0\n")
     _run(app, tmp_path)
     (brick / "requirements.txt").write_text("paho-mqtt==2.3.0\n")
     calls = _run(app, tmp_path)
     assert f"uv pip install --compile-bytecode -r {brick}/requirements.txt" in calls
-    recorded = app / ".cache" / "third-party-bricks" / "camera" / "installed_requirements.txt"
+    recorded = app / ".cache" / "third-party-bricks" / "acme" / "camera" / "installed_requirements.txt"
     assert recorded.read_text() == "paho-mqtt==2.3.0\n"
 
 
 def test_a_custom_and_a_third_party_brick_with_the_same_name_keep_separate_records(tmp_path: Path):
     app = _app(tmp_path, {"bricks/camera/requirements.txt": "numpy\n"})
-    _third_party_brick(tmp_path, "a1b2c3", "camera", "paho-mqtt==2.2.0\n")
+    _third_party_brick(tmp_path, "acme", "camera", "paho-mqtt==2.2.0\n")
     _run(app, tmp_path)
     assert (app / ".cache" / "camera" / "installed_requirements.txt").read_text() == "numpy\n"
-    assert (app / ".cache" / "third-party-bricks" / "camera" / "installed_requirements.txt").read_text() == "paho-mqtt==2.2.0\n"
+    assert (app / ".cache" / "third-party-bricks" / "acme" / "camera" / "installed_requirements.txt").read_text() == "paho-mqtt==2.2.0\n"
 
 
 def test_prepare_fails_when_third_party_brick_requirements_cannot_be_installed(tmp_path: Path):
     app = _app(tmp_path)
-    brick = _third_party_brick(tmp_path, "a1b2c3", "camera", "no-such-package==9.9.9\n")
+    brick = _third_party_brick(tmp_path, "acme", "camera", "no-such-package==9.9.9\n")
     _run(app, tmp_path, command="prepare", uv_fails_on=f"-r {brick}/requirements.txt", expect_failure=True)
-    assert not (app / ".cache" / "third-party-bricks" / "camera" / "installed_requirements.txt").exists()
+    assert not (app / ".cache" / "third-party-bricks" / "acme" / "camera" / "installed_requirements.txt").exists()
 
 
 LAUNCHER = "python -m arduino.app_tools.app_launcher"
