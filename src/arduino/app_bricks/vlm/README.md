@@ -10,8 +10,8 @@ Use this Brick when your application needs to describe a camera frame, inspect a
 
 The Brick uses the model configured for `arduino:vlm` in Arduino App Lab. The model runs on one of two local runners, chosen by the prefix of its identifier:
 
-- `genie:` models, such as the default `genie:qwen3_vl_4b_instruct`, run on the Genie runner.
-- `llamacpp:` models, such as `llamacpp:gemma-4-E2B_q4_0-it-multimodal`, run on the llama.cpp runner. The model must include its vision encoder: in the model catalog these are the models whose identifier ends in `-multimodal`.
+- `genie:` models, such as `genie:qwen3_vl_4b_instruct`, run on the Genie runner.
+- `llamacpp:` models, such as the VENTUNO Q default `llamacpp:gemma-4-E2B_q4_0-it-multimodal`, run on the llama.cpp runner. The model must include its vision encoder: in the model catalog these are the models whose identifier ends in `-multimodal`.
 
 ## Features
 
@@ -137,7 +137,7 @@ requires_services:
       model: "llamacpp:*"
 model_by_boards:
   - platform: ventunoq
-    model: genie:qwen3_vl_4b_instruct
+    model: llamacpp:gemma-4-E2B_q4_0-it-multimodal
   - platform: unoq
     model: llamacpp:Qwen3.5-0.8B-Q4_0-multimodal
 supported_boards: ["unoq", "ventunoq"]
