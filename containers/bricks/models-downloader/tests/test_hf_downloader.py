@@ -2112,6 +2112,101 @@ def test_deleting_the_text_model_alone_removes_its_file(tmp_path, monkeypatch, s
     assert not (models_dir / GEMMA_REPO).exists()
 
 
+def _gemma_both_models(monkeypatch, models_dir):
+    """The text and the multimodal gemma-4-E4B installed side by side; returns the repository directory."""
+    _download_gemma(monkeypatch, models_dir, multimodal=False)
+    _download_gemma(monkeypatch, models_dir, multimodal=True)
+    return models_dir / GEMMA_REPO
+
+
+def _temporary_files(models_dir):
+    return sorted(p.name for p in models_dir.rglob("*.tmp"))
+
+
+def test_both_models_of_a_gguf_can_be_deleted_from_a_full_disk(tmp_path, monkeypatch, stub_hub_download, capsys, full_disk):
+    """Deleting the text model removes only its record, since the multimodal model
+    uses the same GGUF. Deleting the multimodal model then removes both files."""
+    models_dir = tmp_path / "models"
+    full_disk.full = False
+    repo = _gemma_both_models(monkeypatch, models_dir)
+    full_disk.full = True
+
+    _delete_gemma(monkeypatch, models_dir, multimodal=False)
+
+    assert full_disk.full
+    assert (repo / GEMMA_TEXT_FILE).is_file()
+    assert (repo / GEMMA_MMPROJ_FILE).is_file()
+    assert _gemma_records(models_dir) == [(GEMMA_MULTIMODAL_ID, [GEMMA_MMPROJ_FILE, GEMMA_TEXT_FILE])]
+    assert sorted(_read_models_ini(models_dir).sections()) == ["gemma-4-E4B_q4_0-it", "gemma-4-E4B_q4_0-it-multimodal"]
+
+    _delete_gemma(monkeypatch, models_dir, multimodal=True)
+
+    assert not repo.exists()
+    assert _read_models_ini(models_dir).sections() == []
+    assert _temporary_files(models_dir) == []
+    assert [e for e in read_events(capsys) if e["event"] == "error"] == []
+
+
+def test_deleting_the_multimodal_model_from_a_full_disk_frees_the_projector(tmp_path, monkeypatch, stub_hub_download, full_disk):
+    """The record is rewritten before any file is deleted, so with the disk still full."""
+    models_dir = tmp_path / "models"
+    full_disk.full = False
+    repo = _gemma_both_models(monkeypatch, models_dir)
+    full_disk.full = True
+
+    _delete_gemma(monkeypatch, models_dir, multimodal=True)
+
+    assert (repo / GEMMA_TEXT_FILE).is_file()
+    assert not (repo / GEMMA_MMPROJ_FILE).exists()
+    assert _gemma_records(models_dir) == [(GEMMA_TEXT_ID, [GEMMA_TEXT_FILE])]
+    assert _read_models_ini(models_dir).sections() == ["gemma-4-E4B_q4_0-it"]
+    assert _temporary_files(models_dir) == []
+
+
+@pytest.mark.parametrize("multimodal_first", [False, True], ids=["text-first", "multimodal-first"])
+def test_a_download_recorded_before_the_split_can_be_deleted_from_a_full_disk(tmp_path, monkeypatch, stub_hub_download, full_disk, multimodal_first):
+    """Old downloads have one record for both models. Deleting the text model renames
+    the record to the multimodal id, which makes it a few bytes longer."""
+    models_dir = tmp_path / "models"
+    full_disk.full = False
+    monkeypatch.setenv("model_id", GEMMA_TEXT_ID)
+    _run_main(monkeypatch, "--model-url", GEMMA_TEXT_URL, "--model-mmproj-url", GEMMA_MMPROJ_URL, "--output-dir", str(models_dir))
+    repo = models_dir / GEMMA_REPO
+    full_disk.full = True
+
+    _delete_gemma(monkeypatch, models_dir, multimodal=multimodal_first)
+
+    if multimodal_first:
+        assert not (repo / GEMMA_MMPROJ_FILE).exists()
+        assert _gemma_records(models_dir) == [(GEMMA_TEXT_ID, [GEMMA_TEXT_FILE])]
+    else:
+        assert full_disk.full
+        assert _gemma_records(models_dir) == [(GEMMA_MULTIMODAL_ID, [GEMMA_MMPROJ_FILE, GEMMA_TEXT_FILE])]
+
+    _delete_gemma(monkeypatch, models_dir, multimodal=not multimodal_first)
+
+    assert not repo.exists()
+    assert _temporary_files(models_dir) == []
+
+
+def test_a_delete_keeps_the_models_ini_it_cannot_rewrite(tmp_path, monkeypatch, stub_hub_download, capsys, full_disk):
+    """The delete succeeds and the old models.ini stays when the new one cannot be written."""
+    models_dir = tmp_path / "models"
+    full_disk.full = False
+    _gemma_both_models(monkeypatch, models_dir)
+    (models_dir / "models.ini").write_text("")
+    full_disk.full = True
+
+    _delete_gemma(monkeypatch, models_dir, multimodal=False)
+
+    assert (models_dir / "models.ini").read_text() == ""
+    assert _temporary_files(models_dir) == []
+    assert _gemma_records(models_dir) == [(GEMMA_MULTIMODAL_ID, [GEMMA_MMPROJ_FILE, GEMMA_TEXT_FILE])]
+    events = read_events(capsys)
+    assert any(e["description"].startswith("Could not write models.ini") for e in events)
+    assert [e for e in events if e["event"] == "error"] == []
+
+
 def test_deleting_the_multimodal_model_recorded_before_the_split_keeps_the_text_model(tmp_path, monkeypatch, stub_hub_download):
     """A download from before the catalog split recorded both files under the text
     model's id (the shape found on the boards): it counts as both models."""

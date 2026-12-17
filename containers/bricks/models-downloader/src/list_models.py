@@ -72,6 +72,7 @@ from common.model_metadata import (
     record_for_model_id,
 )
 from common.model_size import path_size_bytes, paths_size_bytes, size_mb
+from common.safe_write import safe_write
 from common.model_source import HANDLER_HUGGING_FACE, model_publisher, model_runtime
 from common.models_list import get_model_subdir, load_models_list, MODELS_LIST_PATH
 
@@ -743,15 +744,11 @@ def write_listing(models_dir, results):
     protocol of the list action, not to a file.
     """
     path = os.path.join(models_dir, LISTING_NAME)
-    tmp_path = f"{path}.tmp"
     document = {"bricks_release_version": os.environ.get(RELEASE_VERSION_ENV) or None, "models": results}
-    with open(tmp_path, "w") as f:
+    with safe_write(path) as f:
         f.write(_LISTING_HEADER)
         # width: keep long URLs and paths on one line rather than folded.
         yaml.safe_dump(document, f, sort_keys=False, default_flow_style=False, allow_unicode=True, width=4096)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp_path, path)
     return path
 
 

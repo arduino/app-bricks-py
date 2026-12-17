@@ -1470,6 +1470,18 @@ def test_refresh_never_fails_the_action(monkeypatch, capsys, tmp_path):
     assert "read-only file system" in event["description"]
 
 
+def test_a_listing_that_cannot_be_written_on_a_full_disk_leaves_nothing_behind(capsys, tmp_path, full_disk):
+    yaml_path = tmp_path / "models-list.yaml"
+    yaml_path.write_text(SAMPLE_YAML)
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+
+    assert list_models.refresh_listing(str(models_dir), str(yaml_path)) is None
+
+    assert sorted(p.name for p in models_dir.iterdir()) == [list_models.LISTING_LOCK_NAME]
+    assert "No space left on device" in capsys.readouterr().err
+
+
 def test_refresh_at_exit_registers_once(exit_refreshes):
     list_models.refresh_listing_at_exit()
     list_models.refresh_listing_at_exit()
