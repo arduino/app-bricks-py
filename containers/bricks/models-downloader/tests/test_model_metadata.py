@@ -656,6 +656,20 @@ def test_forget_keeps_the_other_half_of_a_record_counting_for_both_models(tmp_pa
     assert _records(tmp_path) == [(MULTIMODAL_ID, [GGUF, MMPROJ])]
 
 
+def test_a_record_is_forgotten_in_place_on_a_full_disk(tmp_path, capsys, full_disk):
+    """Removing a record deletes no file, so the disk is still full when it is rewritten."""
+    full_disk.full = False
+    _write_quant(tmp_path, "Q4_0", [GGUF], model_id=TEXT_ID)
+    _write_quant(tmp_path, "Q4_0", [GGUF, MMPROJ], model_id=MULTIMODAL_ID)
+    full_disk.full = True
+
+    forget_model_record(str(tmp_path), GGUF, KIND_TEXT)
+
+    assert _records(tmp_path) == [(MULTIMODAL_ID, [GGUF, MMPROJ])]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [METADATA_NAME]
+    assert capsys.readouterr().out == ""
+
+
 @pytest.mark.parametrize("multimodal", [False, True], ids=["text-download", "multimodal-download"])
 def test_recording_one_model_over_a_record_counting_for_both_keeps_the_other(tmp_path, multimodal):
     """A download re-recording one model of a GGUF must not erase the other model a

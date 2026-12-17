@@ -162,6 +162,7 @@ from common.model_metadata import (
     write_metadata,
 )
 from common.models_list import MODELS_LIST_PATH, _iter_platform_variables, load_models_list
+from common.safe_write import safe_write
 from list_models import refresh_listing, refresh_listing_at_exit
 
 # Quantizations tried, in order, when a model key names only a repository. Q4_0 comes
@@ -1833,7 +1834,7 @@ def generate_models_ini(models_dir: Path, models_list_path: str = MODELS_LIST_PA
             config[multimodal_model_name(section)] = {"model": str(gguf_file.as_posix()), "mmproj": str(mmproj_files[0].as_posix())}
 
     output_path = models_dir / "models.ini"
-    with open(output_path, "w") as f:
+    with safe_write(output_path) as f:
         config.write(f)
 
     emit_json_info(f"Generated models.ini with {len(config.sections())} model(s)", artifacts=[str(output_path)])
@@ -2045,8 +2046,11 @@ def main():
             # survivors stay described by their own records.
             prune_metadata_records(output_dir)
 
-        # Generate models.ini file
-        generate_models_ini(Path(args.output_dir))
+        # Best effort: the runner regenerates models.ini when it starts.
+        try:
+            generate_models_ini(Path(args.output_dir))
+        except OSError as exc:
+            emit_json_info(f"Could not write models.ini: {exc}")
     else:
         # The model directory is the repo id: the download always lands in
         # <output_dir>/<repo_id>. models-list.yaml usually spells it out, but it is

@@ -63,3 +63,36 @@ def exit_refreshes(monkeypatch, tmp_path):
     monkeypatch.setattr(list_models, "_REFRESH_AT_EXIT", False)
     monkeypatch.setattr(list_models, "MODELS_ROOT_DIR", str(tmp_path / "no-models-root"))
     return registered
+
+
+@pytest.fixture
+def full_disk(monkeypatch):
+    """Simulate a full filesystem, which gets space back when a GGUF is deleted.
+
+    While full, opening a file for writing leaves it empty and raises ENOSPC, as a
+    real full filesystem does on the first write. Opening an existing file with "r+"
+    works. Set ``full`` on the returned object to switch the simulation on and off.
+    """
+    import builtins
+    import errno
+    import types
+
+    disk = types.SimpleNamespace(full=True)
+    real_open = builtins.open
+    real_unlink = os.unlink
+
+    def _open(file, mode="r", *args, **kwargs):
+        handle = real_open(file, mode, *args, **kwargs)
+        if disk.full and ("w" in mode or "x" in mode):
+            handle.close()
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(file))
+        return handle
+
+    def _unlink(path, *args, **kwargs):
+        real_unlink(path, *args, **kwargs)
+        if str(path).endswith(".gguf"):
+            disk.full = False
+
+    monkeypatch.setattr(builtins, "open", _open)
+    monkeypatch.setattr(os, "unlink", _unlink)
+    return disk

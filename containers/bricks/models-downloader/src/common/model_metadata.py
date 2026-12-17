@@ -95,6 +95,7 @@ import yaml
 
 from common.model_size import METADATA_NAME, is_bookkeeping_name  # noqa: F401 - re-exported
 from common.models_list import MODELS_LIST_PATH, SAFE_LOADER, find_matching_model, load_models_list
+from common.safe_write import safe_write
 
 _HEADER = (
     "# Written by the Arduino models-downloader after a successful download.\n"
@@ -399,22 +400,14 @@ def _write_document(model_dir, document):
     never raised (see the module docstring).
     """
     path = os.path.join(model_dir, METADATA_NAME)
-    tmp = path + ".tmp"
     try:
         os.makedirs(model_dir, exist_ok=True)
-        with open(tmp, "w") as f:
+        with safe_write(path) as f:
             f.write(_HEADER)
             # width: keep long URLs and commands on one line rather than folded.
             yaml.safe_dump(document, f, sort_keys=False, default_flow_style=False, allow_unicode=True, width=4096)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
         return path
     except Exception as exc:  # noqa: BLE001 - bookkeeping must never fail a completed download
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
         # Deliberately "info": an "error" event would make the host report the
         # finished download as failed.
         print(json.dumps({"event": "info", "description": f"Could not write {METADATA_NAME}: {exc}"}), flush=True)
