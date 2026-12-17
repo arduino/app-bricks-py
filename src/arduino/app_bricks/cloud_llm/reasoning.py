@@ -59,11 +59,6 @@ class ChatOpenAIReasoning(ChatOpenAI):
     are delegated to the standard langchain-openai converter, so regular content
     and tool calls behave exactly as before.
 
-    The reasoning block of a message assembled from a stream stays without its
-    text, and llama.cpp rejects such a block when the message is sent back
-    (``item['content'] is empty``). When a request is built, the text is put
-    into the block.
-
     Some models on llama.cpp, such as Gemma 4, can end their turn right after a
     tool result without answering. With ``prefill_after_tool`` set, an answer to
     a tool result that has no text and no tool calls is requested once more,
@@ -85,7 +80,7 @@ class ChatOpenAIReasoning(ChatOpenAI):
         stop: list[str] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Builds the request payload: streamed reasoning goes inside its blocks, and a request sent again ends with the reasoning prefill.
+        """Builds the request payload, ending it with the reasoning prefill when the request is sent again.
 
         Args:
             input_ (LanguageModelInput): The conversation to send.
@@ -96,8 +91,7 @@ class ChatOpenAIReasoning(ChatOpenAI):
             dict[str, Any]: The payload, with ``messages`` for Chat Completions or ``input`` for the Responses API.
         """
         retry_with_prefill = kwargs.pop(_RETRY_WITH_PREFILL, False)
-        messages = [_with_streamed_reasoning(message) for message in self._convert_input(input_).to_messages()]
-        payload: dict[str, Any] = super()._get_request_payload(messages, stop=stop, **kwargs)
+        payload: dict[str, Any] = super()._get_request_payload(input_, stop=stop, **kwargs)
         if not retry_with_prefill:
             return payload
         if "messages" in payload:
@@ -327,31 +321,6 @@ class ChatOpenAIReasoning(ChatOpenAI):
             if "reasoning" in generation_chunk.message.additional_kwargs:
                 state.has_reasoning = True
         return generation_chunk
-
-
-def _with_streamed_reasoning(message: BaseMessage) -> BaseMessage:
-    """Puts the reasoning text a message collected while streaming into its empty reasoning block.
-
-    Args:
-        message (BaseMessage): A message of the conversation.
-
-    Returns:
-        BaseMessage: The message itself when it has no reasoning block with an empty ``content``. Otherwise a
-            copy where the first such block holds the text of ``additional_kwargs['reasoning_content']`` and the
-            others are removed; all of them are removed when the message has no reasoning text.
-    """
-    if not isinstance(message, AIMessage) or not isinstance(message.content, list):
-        return message
-    text = message.additional_kwargs.get("reasoning_content")
-    content: list[str | dict[str, Any]] = []
-    for block in message.content:
-        if isinstance(block, dict) and block.get("type") == "reasoning" and block.get("content") == []:
-            if not text:
-                continue
-            block = {**block, "content": [{"type": "reasoning_text", "text": text}]}
-            text = None
-        content.append(block)
-    return message if content == message.content else message.model_copy(update={"content": content})
 
 
 def _has_answer(message: BaseMessage) -> bool:
