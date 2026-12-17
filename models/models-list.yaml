@@ -19,6 +19,7 @@ models:
       model_size_mb: 17
       model_parameters: "878K"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "cpu"
       image-resolution: "320x240"
       ei-project-id: 830703
       ei-impulse-id: 3
@@ -142,6 +143,7 @@ models:
       model_size_mb: 17
       model_parameters: "0.91M"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       image-resolution: "416x416"
       ei-project-id: 717280
       ei-impulse-id: 1
@@ -512,6 +514,7 @@ models:
       model_size_mb: 15
       model_parameters: "682K"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       ei-project-id: 842271
       ei-model-url: "https://studio.edgeimpulse.com/public/842271/live"
       source-model-id: "hand-gestures"
@@ -526,6 +529,7 @@ models:
       model_size_mb: 22
       model_parameters: "2.4M"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       image-resolution: "320x320"
       ei-project-id: 995296
       ei-impulse-id: 6
@@ -1742,6 +1746,7 @@ models:
       model_size_mb: 27
       model_parameters: "3.5M"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       ei-project-id: 708500
       ei-model-url: "https://studio.edgeimpulse.com/public/708500/live"
       source-model-id: "MobileNetV2"
@@ -1766,6 +1771,7 @@ models:
       model_size_mb: 14
       model_parameters: "250K"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       image-resolution: "224x224"
       ei-project-id: 755016
       ei-impulse-id: 1
@@ -1823,6 +1829,7 @@ models:
       model_size_mb: 12
       model_parameters: "17K"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       image-resolution: "160x160"
       ei-project-id: 800941
       ei-model-url: "https://studio.edgeimpulse.com/public/800941/live"
@@ -1867,6 +1874,7 @@ models:
     metadata:
       model_size_mb: 13
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       ei-project-id: 757509
       ei-model-url: "https://studio.edgeimpulse.com/studio/757509/live"
       ei-impulse-id: 30
@@ -1892,6 +1900,7 @@ models:
       model_size_mb: 13
       model_parameters: "1.1K"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       ei-project-id: 734960
       ei-model-url: "https://studio.edgeimpulse.com/public/734960/live"
       source-model-id: "continuous-motion-detection"
@@ -1910,6 +1919,7 @@ models:
       model_size_mb: 13
       model_parameters: "1.7K"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       ei-project-id: 774707
       ei-model-url: "https://studio.edgeimpulse.com/public/774707/live"
       source-model-id: "fan-anomaly-detection"
@@ -1931,6 +1941,7 @@ models:
       model_size_mb: 13
       model_parameters: "2.2K"
       source: "edgeimpulse"
+      hw_acceleration_backend: "cpu"
       ei-project-id: 749446
       ei-model-url: "https://studio.edgeimpulse.com/public/749446/live"
       source-model-id: "glass-breaking"
@@ -1970,6 +1981,7 @@ models:
       model_size_mb: 3039
       model_parameters: "4B"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "genie"
       source-model-id: "qwen3_4b_instruct_2507"
       source-model-url: "https://aihub.qualcomm.com/models/qwen3_4b_instruct_2507"
  - "llamacpp:gemma-4-E2B_q4_0-it":
@@ -1995,6 +2007,7 @@ models:
       model_size_mb: 3195
       model_parameters: "2B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "gemma-4-E2B-it-qat-q4_0-gguf"
       source-model-url: "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf"
  - "llamacpp:gemma-4-E4B_q4_0-it":
@@ -2020,6 +2033,7 @@ models:
       model_size_mb: 4917
       model_parameters: "4B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "gemma-4-E4B-it-qat-q4_0-gguf"
       source-model-url: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf"
  - "llamacpp:gemma-3-1b-it-Q4_0":
@@ -2048,6 +2062,7 @@ models:
        model_size_mb: 722
        model_parameters: "1B"
        source: "huggingface"
+       hw_acceleration_backend: "llama.cpp"
        source-model-id: "gemma-3-1b-it-GGUF"
        source-model-url: "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF"
  - "llamacpp:Qwen3.5-0.8B-Q4_0":
@@ -2078,6 +2093,7 @@ models:
        model_size_mb: 484
        model_parameters: "0.8B"
        source: "huggingface"
+       hw_acceleration_backend: "llama.cpp"
        source-model-id: "Qwen3.5-0.8B-Q4_0"
        source-model-url: "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF"
  - "llamacpp:Qwen3.5-4B-Q4_K_S":
@@ -2103,6 +2119,7 @@ models:
       model_size_mb: 2471
       model_parameters: "4B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "Qwen3.5-4B-GGUF"
       source-model-url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF"
  - "llamacpp:MiniCPM5-2B-Q4_K_M":
@@ -2128,6 +2145,7 @@ models:
       model_size_mb: 1489
       model_parameters: "2B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "MiniCPM5-2B-GGUF"
       source-model-url: "https://huggingface.co/openbmb/MiniCPM5-2B-GGUF"
  - "genie:qwen2_5_vl_7b_instruct":
@@ -2155,6 +2173,7 @@ models:
       model_size_mb: 6488
       model_parameters: "7B"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "genie"
       source-model-id: "qwen2_5_vl_7b_instruct"
       source-model-url: "https://aihub.qualcomm.com/models/qwen2_5_vl_7b_instruct"
  - "genie:qwen3_vl_4b_instruct":
@@ -2182,6 +2201,7 @@ models:
       model_size_mb: 4166
       model_parameters: "4B"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "genie"
       source-model-id: "qwen3_vl_4b_instruct"
       source-model-url: "https://aihub.qualcomm.com/models/qwen3_vl_4b_instruct"
  - "genie:qwen3_vl_8b_instruct":
@@ -2209,6 +2229,7 @@ models:
       model_size_mb: 7038
       model_parameters: "8B"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "genie"
       source-model-id: "qwen3_vl_8b_instruct"
       source-model-url: "https://aihub.qualcomm.com/models/qwen3_vl_8b_instruct"      
  - "llamacpp:Qwen3.5-0.8B-Q4_0-multimodal":
@@ -2241,6 +2262,7 @@ models:
        model_size_mb: 680
        model_parameters: "0.8B"
        source: "huggingface"
+       hw_acceleration_backend: "llama.cpp"
        source-model-id: "Qwen3.5-0.8B-Q4_0"
        source-model-url: "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF"
  - "llamacpp:Qwen3.5-4B-Q4_K_S-multimodal":
@@ -2268,6 +2290,7 @@ models:
       model_size_mb: 3115
       model_parameters: "4B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "Qwen3.5-4B-GGUF"
       source-model-url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF"
  - "llamacpp:SmolVLM2-500M-Video-Instruct-Q8_0-multimodal":
@@ -2293,6 +2316,7 @@ models:
       model_size_mb: 521
       model_parameters: "500M"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "ggml-org/SmolVLM2-500M-Video-Instruct-Q8_0"
       source-model-url: "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF"
  - "llamacpp:gemma-4-E2B_q4_0-it-multimodal":
@@ -2322,6 +2346,7 @@ models:
       model_size_mb: 4136
       model_parameters: "2B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "gemma-4-E2B-it-qat-q4_0-gguf"
       source-model-url: "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf"
  - "llamacpp:gemma-4-E4B_q4_0-it-multimodal":
@@ -2351,6 +2376,7 @@ models:
       model_size_mb: 5862
       model_parameters: "4B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "gemma-4-E4B-it-qat-q4_0-gguf"
       source-model-url: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf"
  - gesture-recognition:
@@ -2372,6 +2398,7 @@ models:
       model_size_mb: 6
       model_parameters: "4.62M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "mediapipe_hand_gesture"
       source-model-url: "https://aihub.qualcomm.com/models/mediapipe_hand_gesture"
     deployment:
@@ -2389,6 +2416,7 @@ models:
       model_size_mb: 4
       model_parameters: "3.31M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "posenet_mobilenet"
       source-model-url: "https://aihub.qualcomm.com/models/posenet_mobilenet"
     deployment:
@@ -2421,6 +2449,7 @@ models:
       model_size_mb: 193
       model_parameters: "74M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "whisper_base"
       source-model-url: "https://aihub.qualcomm.com/models/whisper_base"
     supported_languages:
@@ -2550,6 +2579,7 @@ models:
       model_size_mb: 343
       model_parameters: "244M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "whisper_small_quantized"
       source-model-url: "https://aihub.qualcomm.com/models/whisper_small_quantized"
     supported_languages:
@@ -2679,6 +2709,7 @@ models:
       model_size_mb: 867
       model_parameters: "769M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "whisper_medium_quantized"
       source-model-url: "https://aihub.qualcomm.com/models/whisper_medium_quantized"
     supported_languages:
@@ -2804,6 +2835,7 @@ models:
       model_size_mb: 291
       model_parameters: "158M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "melotts_en"
       source-model-url: "https://aihub.qualcomm.com/models/melotts_en"
  - melo-tts-es:
@@ -2829,6 +2861,7 @@ models:
       model_size_mb: 106
       model_parameters: "63.4M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "melotts_es"
       source-model-url: "https://aihub.qualcomm.com/models/melotts_es"
  - melo-tts-zh:
@@ -2854,6 +2887,7 @@ models:
       model_size_mb: 360
       model_parameters: "195M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "melotts_zh"
       source-model-url: "https://aihub.qualcomm.com/models/melotts_zh"
  - pipertts_de:
@@ -2879,6 +2913,7 @@ models:
       model_size_mb: 79
       model_parameters: "37.4M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "pipertts_de"
       source-model-url: "https://aihub.qualcomm.com/models/pipertts_de"
  - pipertts_it:
@@ -2904,6 +2939,7 @@ models:
       model_size_mb: 79
       model_parameters: "37.4M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "pipertts_it"
       source-model-url: "https://aihub.qualcomm.com/models/pipertts_it"
  - pipertts_en:
@@ -2929,6 +2965,7 @@ models:
       model_size_mb: 79
       model_parameters: "37.4M"
       source: "qualcomm-ai-hub"
+      hw_acceleration_backend: "qnn"
       source-model-id: "pipertts_en"
       source-model-url: "https://aihub.qualcomm.com/models/pipertts_en"
  - "llamacpp:vllm-d3-edge-Q8_0":
@@ -2959,6 +2996,7 @@ models:
       model_size_mb: 769
       model_parameters: "0.6B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "vllm-d3-edge-GGUF"
       source-model-url: "https://huggingface.co/ggml-org/vllm-d3-edge-GGUF"
  - "llamacpp:vllm-d3-edge-Q8_0-multimodal":
@@ -2990,6 +3028,7 @@ models:
       model_size_mb: 880
       model_parameters: "0.6B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "vllm-d3-edge-GGUF"
       source-model-url: "https://huggingface.co/ggml-org/vllm-d3-edge-GGUF"
  - "llamacpp:vllm-d3-lite-Q8_0":
@@ -3015,6 +3054,7 @@ models:
       model_size_mb: 1032
       model_parameters: "0.8B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "vllm-d3-lite-GGUF"
       source-model-url: "https://huggingface.co/ggml-org/vllm-d3-lite-GGUF"      
  - "llamacpp:vllm-d3-lite-Q8_0-multimodal":
@@ -3041,6 +3081,7 @@ models:
       model_size_mb: 1230
       model_parameters: "0.8B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "vllm-d3-lite-GGUF"
       source-model-url: "https://huggingface.co/ggml-org/vllm-d3-lite-GGUF"
  - "llamacpp:vllm-d3-nano-Q8_0":
@@ -3066,6 +3107,7 @@ models:
       model_size_mb: 2435
       model_parameters: "2B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "vllm-d3-nano-GGUF"
       source-model-url: "https://huggingface.co/ggml-org/vllm-d3-nano-GGUF"
  - "llamacpp:vllm-d3-nano-Q8_0-multimodal":
@@ -3092,6 +3134,7 @@ models:
       model_size_mb: 2783
       model_parameters: "2B"
       source: "huggingface"
+      hw_acceleration_backend: "llama.cpp"
       source-model-id: "vllm-d3-nano-GGUF"
       source-model-url: "https://huggingface.co/ggml-org/vllm-d3-nano-GGUF"
  - easy-ocr:
