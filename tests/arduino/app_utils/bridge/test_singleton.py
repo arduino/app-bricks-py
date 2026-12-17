@@ -7,7 +7,6 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from arduino.router_bridge import DEFAULT_ADDRESS
 from arduino.router_bridge import Bridge as RouterBridge
 
 from arduino.app_utils import bridge as bridge_module
@@ -62,11 +61,11 @@ class TestSharedInstance(SingletonTestCase):
 
         self.mock_router_bridge.assert_called_once_with("unix:///tmp/app.sock")
 
-    def test_default_address_without_app_socket(self):
+    def test_library_finds_the_router_without_app_socket(self):
         with patch.dict("os.environ", clear=True):
             bridge_module._get_bridge()
 
-        self.mock_router_bridge.assert_called_once_with(DEFAULT_ADDRESS)
+        self.mock_router_bridge.assert_called_once_with()  # No address: the library looks the router up
 
 
 class TestBridgeFacade(SingletonTestCase):
