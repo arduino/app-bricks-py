@@ -12,7 +12,7 @@ requires_services:
       model: "llamacpp:*"
 model_by_boards:
     - platform: ventunoq
-      model: genie:qwen3_vl_4b_instruct
+      model: llamacpp:gemma-4-E2B_q4_0-it-multimodal
     - platform: unoq
       model: llamacpp:Qwen3.5-0.8B-Q4_0-multimodal
 supported_boards: ["unoq", "ventunoq"]
