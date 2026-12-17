@@ -59,16 +59,13 @@ class ChatOpenAIReasoning(ChatOpenAI):
     are delegated to the standard langchain-openai converter, so regular content
     and tool calls behave exactly as before.
 
-    Some models on llama.cpp, such as Gemma 4, can end their turn right after a
-    tool result without answering. With ``prefill_after_tool`` set, an answer to
-    a tool result that has no text and no tool calls is requested once more,
-    with that text as a closed reasoning block at the end of the conversation
-    (llama.cpp ``continue_final_message``), so the model writes its answer after
-    it. The synchronous ``invoke`` and ``stream`` paths do this, on Chat
-    Completions and on the Responses API.
-
     When the Responses API is not in use (the default Chat Completions path) and
     ``prefill_after_tool`` is not set, this class behaves identically to ``ChatOpenAI``.
+
+    ``prefill_after_tool`` sets a sentence that, closed in a reasoning block, prefills the
+    answer to a tool result. It is meant for models that tend to take a tool result as the
+    end of their turn and answer nothing. When the answer comes back empty, it is requested
+    once more with this prefill, which pushes the model to answer.
     """
 
     prefill_after_tool: str | None = None
