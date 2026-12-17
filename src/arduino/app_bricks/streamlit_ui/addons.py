@@ -5,7 +5,7 @@
 import os
 from typing import TYPE_CHECKING
 
-from arduino.app_bricks.streamlit_ui import st
+from . import st
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
