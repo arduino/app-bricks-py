@@ -41,6 +41,10 @@ MEDIA_ENCODE_FAILURE = "failed to process mtmd chunk"
 # carries the request tokens (n_prompt_tokens) and the context size (n_ctx).
 CONTEXT_SIZE_EXCEEDED = "exceed_context_size_error"
 
+# OpenAI error code for the same rejection, which the Genie runner answers with. The error
+# body carries no sizes.
+CONTEXT_LENGTH_EXCEEDED = "context_length_exceeded"
+
 # Local runners don't check the API key, but the OpenAI clients require one.
 _RUNNER_API_KEY = "api_key"
 
@@ -225,7 +229,8 @@ class LargeLanguageModel(CloudLLM):
                 control.
             on_context_full (ContextFullPolicy): What the memory does when a request does not
                 fit in the context window. `"drop_oldest"` (default) drops the oldest whole
-                turns, down to about half of the context window, so that the next turns fit as
+                turns, down to about half of the context window (half of the text of the memory
+                on a `genie:` model, whose runner reports no sizes), so that the next turns fit as
                 well; a warning is logged. `"raise"` keeps the memory and raises
                 `ContextLengthExceededError`. A callable takes the messages of the memory window
                 (oldest first, without the system prompt) and returns fewer messages to keep in
@@ -268,7 +273,8 @@ class LargeLanguageModel(CloudLLM):
         """Tells whether the model rejected a request as longer than its context window.
 
         The llama.cpp runner answers such a request with its own error type and reports the
-        tokens of the request and the size of the context window.
+        tokens of the request and the size of the context window. The Genie runner answers
+        it with the OpenAI error code and reports no sizes.
 
         Args:
             e (Exception): The error a request raised.
@@ -276,7 +282,7 @@ class LargeLanguageModel(CloudLLM):
         Returns:
             ContextLengthExceededError | None: The error that stands for `e`, or None when `e` is another failure.
         """
-        if not (isinstance(e, APIError) and e.type == CONTEXT_SIZE_EXCEEDED):
+        if not (isinstance(e, APIError) and (e.type == CONTEXT_SIZE_EXCEEDED or e.code == CONTEXT_LENGTH_EXCEEDED)):
             return super()._as_context_length_error(e)
         error_body: object = e.body
         body = cast(dict[str, object], error_body) if isinstance(error_body, dict) else {}

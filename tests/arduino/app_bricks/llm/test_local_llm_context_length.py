@@ -12,6 +12,9 @@ dropped, down to about half of the context window. `ContextLengthExceededError` 
 when that is not enough or with `on_context_full="raise"`, and a turn that failed is never
 added to the memory: before, the user message was recorded ahead of the request, so every
 following request resent it and failed again.
+
+The Genie runner answers it with HTTP 400 and the OpenAI error code `context_length_exceeded`,
+without the sizes: the memory then drops half of its text.
 """
 
 from unittest.mock import patch
@@ -43,6 +46,23 @@ def _context_size_error(n_prompt_tokens: int = N_PROMPT_TOKENS, n_ctx: int = N_C
     }
     request = httpx2.Request("POST", "http://llamacpp-models-runner:9999/v1/chat/completions")
     with OpenAI(base_url="http://llamacpp-models-runner:9999/v1", api_key="api_key") as client:
+        return client._make_status_error_from_response(httpx2.Response(400, json=body, request=request))
+
+
+def _genie_context_length_error(code: str = "context_length_exceeded"):
+    """The error the OpenAI client raises for the Genie runner's answer to a request that does not fit."""
+    body = {
+        "error": {
+            "message": "The model has a 4096-token context window. Your message is approximately 5307 tokens, but only 3456 tokens "
+            "are available for user input after reserving space for response output (512 tokens) and other internal settings. "
+            "Please shorten your message and retry.",
+            "type": "invalid_request_error",
+            "code": code,
+            "param": "messages",
+        }
+    }
+    request = httpx2.Request("POST", "http://genie-models-runner:9001/v1/chat/completions")
+    with OpenAI(base_url="http://genie-models-runner:9001/v1", api_key="api_key") as client:
         return client._make_status_error_from_response(httpx2.Response(400, json=body, request=request))
 
 
@@ -88,11 +108,11 @@ class RecordingStore:
 
 @pytest.fixture
 def make_llm(monkeypatch):
-    def _make(*script, **kwargs):
-        model = ScriptedModel(*script)
-        monkeypatch.setattr(cloud_llm_module, "model_factory", lambda *_a, **_k: model)
-        monkeypatch.setattr(LargeLanguageModel, "list_models", lambda self: ["Qwen3.5-0.8B-Q4_0"])
-        return LargeLanguageModel(model="llamacpp:Qwen3.5-0.8B-Q4_0", **kwargs), model
+    def _make(*script, model: str = "llamacpp:Qwen3.5-0.8B-Q4_0", **kwargs):
+        scripted = ScriptedModel(*script)
+        monkeypatch.setattr(cloud_llm_module, "model_factory", lambda *_a, **_k: scripted)
+        monkeypatch.setattr(LargeLanguageModel, "list_models", lambda self: [model.split(":")[-1]])
+        return LargeLanguageModel(model=model, **kwargs), scripted
 
     return _make
 
@@ -353,6 +373,55 @@ def test_drop_oldest_retries_a_reasoning_stream(make_llm, monkeypatch):
     assert [c.content for c in chunks] == ["answer"]
     assert _questions(model.inputs[1]) == ["q3", "new"]
     assert _questions(llm._history.get_messages()) == ["q3", "new"]
+
+
+# --- The Genie runner ---------------------------------------------------------------
+
+GENIE_MODEL = "genie:qwen3_4b_instruct_2507"
+
+
+def test_genie_rejection_raises_context_length_exceeded_without_sizes(make_llm):
+    # The error text holds the message of the runner only: the code is in the error body
+    assert "context_length_exceeded" not in str(_genie_context_length_error())
+    llm, _ = make_llm(_genie_context_length_error(), model=GENIE_MODEL)
+    llm.with_memory(on_context_full="raise")
+
+    with pytest.raises(ContextLengthExceededError) as excinfo:
+        llm.chat("a very long message")
+
+    assert excinfo.value.prompt_tokens is None
+    assert excinfo.value.context_size is None
+    assert "clear_memory()" in excinfo.value.hint
+
+
+def test_genie_rejection_raises_from_chat_stream(make_llm):
+    llm, _ = make_llm(_genie_context_length_error(), model=GENIE_MODEL)
+    llm.with_memory(on_context_full="raise")
+
+    with pytest.raises(ContextLengthExceededError):
+        list(llm.chat_stream("a very long message"))
+
+
+def test_genie_rejection_drops_half_of_the_memory_and_retries(make_llm):
+    llm, model = make_llm(_genie_context_length_error(), AIMessage(content="answer"), model=GENIE_MODEL)
+    _fill(llm, 4)
+
+    assert llm.chat("new") == "answer"
+
+    assert _questions(model.inputs[1]) == ["q2", "q3", "new"]
+    assert _questions(llm._history.get_messages()) == ["q2", "q3", "new"]
+
+
+def test_another_bad_request_of_genie_is_not_a_context_length_error(make_llm):
+    llm, model = make_llm(_genie_context_length_error(code="invalid_value"), model=GENIE_MODEL)
+    _fill(llm, 2)
+
+    with pytest.raises(RuntimeError, match="Bad request") as excinfo:
+        llm.chat("new")
+
+    assert not isinstance(excinfo.value, ContextLengthExceededError)
+    assert len(model.inputs) == 1
+    assert _questions(llm._history.get_messages()) == ["q0", "q1"]
 
 
 def test_an_unknown_policy_is_rejected(make_llm):
