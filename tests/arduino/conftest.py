@@ -58,7 +58,7 @@ _pcm_registry = MockPCMRegistry()
 class MockPCM:
     """Mock PCM class that maintains state based on construction parameters and uses MagicMock for call tracking."""
 
-    def __init__(self, type=None, mode=None, device=None, rate=16000, channels=1, format=2, periodsize=1024):
+    def __init__(self, type=None, mode=None, device=None, rate=16000, channels=1, format=2, periodsize=1024, periods=4):
         """
         Initialize mock PCM with state tracking.
 
@@ -70,6 +70,7 @@ class MockPCM:
             channels: Number of channels
             format: Format index (e.g., 2 for S16_LE)
             periodsize: Buffer size / period size
+            periods: Number of periods the device keeps
         """
         self.type = type
         self.mode = mode
@@ -78,6 +79,7 @@ class MockPCM:
         self.channels = channels
         self.format = format
         self.periodsize = periodsize
+        self.periods = periods
         self._is_open = True
         self._read_count = 0
 
@@ -147,6 +149,8 @@ class MockPCM:
             "rate": self.rate,
             "channels": self.channels,
             "period_size": self.periodsize,
+            "periods": self.periods,
+            "buffer_size": self.periodsize * self.periods,
         }
 
     def _read_impl(self):

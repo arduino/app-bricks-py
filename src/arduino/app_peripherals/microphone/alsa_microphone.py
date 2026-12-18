@@ -2,9 +2,11 @@
 #
 # SPDX-License-Identifier: MPL-2.0
 
+import math
 import os
 import re
 import time
+from typing import Any
 
 import alsaaudio
 import numpy as np
@@ -17,6 +19,9 @@ from arduino.app_utils.logger import Logger
 logger = Logger("ALSAMicrophone")
 
 _SYSFS_SOUND = "/sys/class/sound"
+
+# Chunks the device keeps when none is asked for (ALSA default)
+_DEFAULT_PERIODS = 4
 
 
 class ALSAMicrophone(BaseMicrophone):
@@ -37,6 +42,7 @@ class ALSAMicrophone(BaseMicrophone):
         buffer_size: int = Microphone.BUFFER_SIZE_BALANCED,
         shared: bool = True,
         auto_reconnect: bool = True,
+        backlog_s: float | None = None,
     ) -> None:
         """
         Initialize ALSA microphone.
@@ -67,14 +73,27 @@ class ALSAMicrophone(BaseMicrophone):
                 Default: True.
             auto_reconnect (bool, optional): Enable automatic reconnection on failure.
                 Default: True.
+            backlog_s (float, optional): How much audio, in seconds, the device keeps
+                while the app is not reading. When the app is late for longer than this,
+                the audio captured in the meantime is lost. It is a reserve used only
+                when the app falls behind: it adds no delay while the app keeps up.
+                It applies to every device (exclusive, shared and PipeWire). If the
+                device can't keep that much, a warning tells how much it keeps: a
+                device opened with shared=True keeps a fixed amount, which is the
+                same for all the applications that share it.
+                - None: the device keeps four chunks of buffer_size.
+                Default: None.
 
             Note: When shared=True, only higher buffer size values are supported due to
                 ALSA limitations (~2000).
 
         Raises:
-            MicrophoneConfigError: If the format is not supported.
+            MicrophoneConfigError: If the format is not supported or backlog_s is not a positive number.
         """
         super().__init__(sample_rate, channels, format, buffer_size, auto_reconnect)
+
+        if backlog_s is not None and not (math.isfinite(backlog_s) and backlog_s > 0):
+            raise MicrophoneConfigError(f"backlog_s must be a positive number of seconds or None, got {backlog_s!r}")
 
         try:
             self.device_stable_ref = self._resolve_stable_ref(device)  # e.g., "plughw:CARD=MyMic,DEV=0"
@@ -84,6 +103,7 @@ class ALSAMicrophone(BaseMicrophone):
         except Exception as e:
             raise MicrophoneOpenError(f"Failed to look for microphone device '{device}': {e}")
         self.shared = shared
+        self.backlog_s = backlog_s
         self.logger = logger
         requested = "" if device == self.device_stable_ref else f" (requested as {device!r})"
         logger.info(f"Using microphone {self.device_stable_ref}{requested}")
@@ -408,18 +428,10 @@ class ALSAMicrophone(BaseMicrophone):
                 card_idx, device_idx = self._resolve_runtime_ref(self.device_stable_ref)
                 device = f"plughw:CARD={card_idx},DEV={device_idx}"
 
-            pcm = alsaaudio.PCM(
-                type=alsaaudio.PCM_CAPTURE,
-                mode=alsaaudio.PCM_NORMAL,
-                device=device,
-                rate=self.sample_rate,
-                channels=self.channels,
-                format=self._alsa_format_idx,
-                periodsize=self.buffer_size,
-            )
-            self._pcm = pcm
-
-            info = pcm.info()
+            if self.backlog_s is None:
+                info = self._open_pcm(device)
+            else:
+                info = self._open_pcm_with_backlog(device, self.backlog_s)
 
             actual_rate = info["rate"]
             if self.sample_rate != actual_rate:
@@ -454,6 +466,70 @@ class ALSAMicrophone(BaseMicrophone):
             raise RuntimeError(f"Unexpected error opening microphone: {e}")
 
         logger.debug(f"PCM opened with params: {device}, {self.sample_rate}Hz, {self.channels}ch, {self.format}, {self.buffer_size} frames/IO")
+
+    def _open_pcm(self, device: str, periods: int | None = None) -> dict[str, Any]:
+        """
+        Open the capture device, keeping the given number of chunks (the ALSA default when None).
+
+        Returns:
+            dict: The actual parameters of the open device.
+        """
+        extra = {} if periods is None else {"periods": periods}
+        pcm = alsaaudio.PCM(
+            type=alsaaudio.PCM_CAPTURE,
+            mode=alsaaudio.PCM_NORMAL,
+            device=device,
+            rate=self.sample_rate,
+            channels=self.channels,
+            format=self._alsa_format_idx,
+            periodsize=self.buffer_size,
+            **extra,
+        )
+        self._pcm = pcm
+        return pcm.info()
+
+    def _open_pcm_with_backlog(self, device: str, backlog_s: float) -> dict[str, Any]:
+        """
+        Open the capture device so that it keeps at least backlog_s seconds of audio.
+
+        The device keeps a number of chunks, so the number is worked out from the
+        chunk size. A device can use a chunk size or a sample rate other than the
+        requested ones (the shared device always uses its own chunk size): in that
+        case the number is worked out again from the actual values and the device
+        is reopened. A device that can't keep that much is used anyway.
+
+        Returns:
+            dict: The actual parameters of the open device.
+        """
+        periods = max(_DEFAULT_PERIODS, math.ceil(backlog_s * self.sample_rate / self.buffer_size))
+        try:
+            info = self._open_pcm(device, periods)
+        except alsaaudio.ALSAAudioError as e:
+            if "busy" in str(e):
+                raise
+            logger.warning(f"{device} can't keep {backlog_s:g}s of audio ({e}). Using the default instead.")
+            return self._open_pcm(device)
+
+        wanted_frames = math.ceil(backlog_s * info["rate"])
+        kept_frames: int = info.get("buffer_size", 0)
+
+        if kept_frames < wanted_frames:
+            actual_periods = max(_DEFAULT_PERIODS, math.ceil(wanted_frames / info["period_size"]))
+            if actual_periods != periods:
+                self._close_microphone()
+                try:
+                    info = self._open_pcm(device, actual_periods)
+                except alsaaudio.ALSAAudioError as e:
+                    if "busy" in str(e):
+                        raise
+                    info = self._open_pcm(device, periods)
+                kept_frames = info.get("buffer_size", 0)
+
+        if kept_frames < wanted_frames:
+            kept_s = kept_frames / info["rate"]
+            logger.warning(f"Requested backlog_s {backlog_s:g}s not supported by {device}. Using {kept_s:.3g}s instead.")
+
+        return info
 
     def _close_microphone(self) -> None:
         """Close the ALSA PCM device."""
