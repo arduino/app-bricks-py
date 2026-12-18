@@ -24,9 +24,17 @@ class ALSAMicrophone(BaseMicrophone):
     ALSA (Advanced Linux Sound Architecture) microphone implementation.
 
     This class handles local audio capture devices on Linux systems using ALSA.
+
+    Attributes:
+        overruns (int): How many times audio was lost since the microphone was
+            created because the app read it too slowly. PipeWire devices don't
+            report it, so it stays at 0 for them.
     """
 
     from .microphone import Microphone
+
+    # Seconds between two warnings about lost audio, not to flood the log
+    _LOST_AUDIO_WARNING_INTERVAL = 10.0
 
     def __init__(
         self,
@@ -91,6 +99,10 @@ class ALSAMicrophone(BaseMicrophone):
         self._pcm: alsaaudio.PCM | None = None
 
         self._last_reconnection_attempt = 0.0  # Used for auto-reconnection when _read_audio is called
+
+        self.overruns = 0
+        self._overruns_reported = 0
+        self._last_overrun_warning = -self._LOST_AUDIO_WARNING_INTERVAL
 
     @property
     def _alsa_format_idx(self) -> int:
@@ -491,6 +503,8 @@ class ALSAMicrophone(BaseMicrophone):
             if pcm is None:
                 raise MicrophoneReadError("Microphone is not open")
             length, audio_chunk = pcm.read()
+            if length < 0:  # -EPIPE: the device ran out of room and dropped audio, the read itself succeeded
+                self._report_lost_audio()
             if length == 0:
                 self.logger.debug("No audio data read from PCM device.")
                 return None
@@ -511,6 +525,23 @@ class ALSAMicrophone(BaseMicrophone):
 
             self.logger.error(f"Unexpected error reading audio chunk: {e}")
             return None
+
+    def _report_lost_audio(self) -> None:
+        """Count an overrun of the device and warn about it, at most once per interval."""
+        self.overruns += 1
+
+        current_time = time.monotonic()
+        if current_time - self._last_overrun_warning < self._LOST_AUDIO_WARNING_INTERVAL:
+            return
+
+        times = self.overruns - self._overruns_reported
+        self.logger.warning(
+            f"Audio was lost on microphone {self.name}: the app read it too slowly "
+            f"({times} {'time' if times == 1 else 'times'} since the last report, {self.overruns} in total). "
+            "Read more often or use a larger buffer_size."
+        )
+        self._overruns_reported = self.overruns
+        self._last_overrun_warning = current_time
 
     def _is_device_disconnected(self) -> bool:
         """Check if the device is still in the available devices list."""
