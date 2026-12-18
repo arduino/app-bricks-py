@@ -14,7 +14,7 @@ from arduino.app_bricks.cloud_llm import CloudLLM, CloudModelProvider, Reasoning
 from arduino.app_bricks.cloud_llm.cloud_llm import DEFAULT_MEMORY, ToolLike
 from arduino.app_bricks.cloud_llm.memory import MessagePersistence
 from arduino.app_utils import Logger, brick
-from arduino.app_internal.core import resolve_address, get_brick_config, get_brick_configured_model
+from arduino.app_internal.core import resolve_address, get_brick_config, get_brick_configured_model, load_model_list
 
 from openai import OpenAI, APIConnectionError, APIError, BadRequestError
 from collections.abc import Iterator, Sequence
@@ -39,6 +39,22 @@ MEDIA_ENCODE_FAILURE = "failed to process mtmd chunk"
 
 # Local runners don't check the API key, but the OpenAI clients require one.
 _RUNNER_API_KEY = "api_key"
+
+PREFILL_AFTER_TOOL = "I'll use the tool result and answer in the user's language."
+
+
+def _requires_prefill_after_tool(model_id: str) -> bool:
+    """Tells whether the models catalog flags a model with ``requires_prefill_after_tool``.
+
+    Args:
+        model_id (str): The catalog id of the model, with its runner prefix (e.g. "llamacpp:gemma-4-E2B_q4_0-it").
+
+    Returns:
+        bool: True if the catalog lists the model with the flag, False when the catalog or the model is missing.
+    """
+    models = load_model_list()
+    entry = models.get(model_id) if models else None
+    return bool(entry and entry.metadata.get("requires_prefill_after_tool"))
 
 
 @brick
@@ -132,6 +148,8 @@ class LargeLanguageModel(CloudLLM):
             base_url = f"http://{host}:{port}/v1"
 
         local_model_name = model
+        if _requires_prefill_after_tool(local_model_name):
+            kwargs.setdefault("prefill_after_tool", PREFILL_AFTER_TOOL)
         if model.startswith(self.GENIE_MODEL) or model.startswith(self.LLAMACPP_MODEL):
             model = model.split(":")[-1]  # Extract model name without provider prefix
 

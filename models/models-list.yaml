@@ -2004,6 +2004,7 @@ models:
               models_repository: "llamacpp"
               model_directory: "google/gemma-4-E2B-it-qat-q4_0-gguf"
     metadata:
+      requires_prefill_after_tool: true
       model_size_mb: 3195
       model_parameters: "2B"
       source: "huggingface"
@@ -2030,6 +2031,7 @@ models:
               models_repository: "llamacpp"
               model_directory: "google/gemma-4-E4B-it-qat-q4_0-gguf"
     metadata:
+      requires_prefill_after_tool: true
       model_size_mb: 4917
       model_parameters: "4B"
       source: "huggingface"
@@ -2343,6 +2345,7 @@ models:
               models_repository: "llamacpp"
               model_directory: "google/gemma-4-E2B-it-qat-q4_0-gguf"
     metadata:
+      requires_prefill_after_tool: true
       model_size_mb: 4136
       model_parameters: "2B"
       source: "huggingface"
@@ -2373,6 +2376,7 @@ models:
               models_repository: "llamacpp"
               model_directory: "google/gemma-4-E4B-it-qat-q4_0-gguf"
     metadata:
+      requires_prefill_after_tool: true
       model_size_mb: 5862
       model_parameters: "4B"
       source: "huggingface"
