@@ -8,10 +8,10 @@ Subject: [PATCH] hexagon: properly release session at exit
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
-index 966219e52..ccb128e06 100644
+index 39d5660787..cf2e71a2d2 100644
 --- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
-@@ -3972,7 +3972,10 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+@@ -4059,7 +4059,10 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
                  vec_to_str<uint32_t, 16>(opt_pmu_evt).c_str());
      }
  
@@ -23,6 +23,3 @@ index 966219e52..ccb128e06 100644
  }
  
  static const struct ggml_backend_reg_i ggml_backend_hexagon_reg_i = {
--- 
-2.34.1
-

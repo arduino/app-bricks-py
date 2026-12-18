@@ -7,7 +7,7 @@ are remapped largest first, the order the lazy mapping packs them in, before giv
 mtmd: a failed allocation of the projector weights is an error, not an assert.
 ---
 diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
-index ccb128e06..dbf4e4bc8 100644
+index 39d5660787..3a03effe33 100644
 --- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -70,6 +70,7 @@ using uintvec = std::vector<unsigned int>;
@@ -18,7 +18,7 @@ index ccb128e06..dbf4e4bc8 100644
  
  struct ggml_hexagon_device_config {
      int         physical_idx = 0;
-@@ -380,6 +381,7 @@ struct ggml_hexagon_session {
+@@ -381,6 +382,7 @@ struct ggml_hexagon_session {
      void flush_pending(bool all = true);
  
      void mmap_buffers();
@@ -26,7 +26,7 @@ index ccb128e06..dbf4e4bc8 100644
      void clone_buffer(const ggml_hexagon_shared_buffer*);
      void release_buffer(const ggml_hexagon_shared_buffer*);
      void unclone_buffer(const ggml_hexagon_shared_buffer*);
-@@ -960,8 +962,13 @@ static ggml_backend_buffer_t ggml_backend_hexagon_buffer_type_alloc_buffer(
+@@ -961,8 +963,13 @@ static ggml_backend_buffer_t ggml_backend_hexagon_buffer_type_alloc_buffer(
          return nullptr;
      }
      try {
@@ -42,7 +42,7 @@ index ccb128e06..dbf4e4bc8 100644
      } catch (const std::exception & exc) {
          GGML_LOG_ERROR("ggml-hex: %s failed to allocate device buffer context: %s\n", dev_ctx->c_name(), exc.what());
          return nullptr;
-@@ -2144,6 +2151,29 @@ void ggml_hexagon_session::mmap_buffers() {
+@@ -2201,6 +2208,29 @@ void ggml_hexagon_session::mmap_buffers() {
      }
  }
  
@@ -73,10 +73,10 @@ index ccb128e06..dbf4e4bc8 100644
  {
      GGML_ASSERT(sbuf && sbuf->mem);
 diff --git a/tools/mtmd/mtmd-model.cpp b/tools/mtmd/mtmd-model.cpp
-index 508dfbe94..380672d27 100644
+index 13a7180519..7796a49b63 100644
 --- a/tools/mtmd/mtmd-model.cpp
 +++ b/tools/mtmd/mtmd-model.cpp
-@@ -4442,6 +4442,9 @@ struct mtmd_model_loader {
+@@ -4734,6 +4734,9 @@ struct mtmd_model_loader {
  
              // alloc memory and offload data
              model.buf.reset(ggml_backend_alloc_ctx_tensors_from_buft(model.ctx_data.get(), buft));

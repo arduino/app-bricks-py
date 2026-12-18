@@ -5,11 +5,11 @@ Subject: [PATCH] ggml-cpu: process SSM_CONV in row blocks
 
 Assisted-by: Claude Fable 5.2
 ---
- ggml/src/ggml-cpu/ops.cpp | 71 ++++++++++++++++++++++++++++++++-------------
+ ggml/src/ggml-cpu/ops.cpp | 71 +++++++++++++++++++++++++++++++++--------------
  1 file changed, 50 insertions(+), 21 deletions(-)
 
 diff --git a/ggml/src/ggml-cpu/ops.cpp b/ggml/src/ggml-cpu/ops.cpp
-index eccb836ab..d5d69838b 100644
+index eccb836ab4..d5d69838be 100644
 --- a/ggml/src/ggml-cpu/ops.cpp
 +++ b/ggml/src/ggml-cpu/ops.cpp
 @@ -10084,7 +10084,6 @@ static void ggml_compute_forward_ssm_conv_t(

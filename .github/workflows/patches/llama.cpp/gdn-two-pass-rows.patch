@@ -5,11 +5,11 @@ Subject: [PATCH] ggml-cpu: do the gated delta rule in two passes per state row
 
 Assisted-by: Claude Fable 5.2
 ---
- ggml/src/ggml-cpu/ops.cpp | 101 ++++++++++++++++++++++++++++++++++-----------
+ ggml/src/ggml-cpu/ops.cpp | 101 ++++++++++++++++++++++++++++++++++------------
  1 file changed, 76 insertions(+), 25 deletions(-)
 
 diff --git a/ggml/src/ggml-cpu/ops.cpp b/ggml/src/ggml-cpu/ops.cpp
-index eccb836ab..3b03bae7a 100644
+index eccb836ab4..3b03bae7a8 100644
 --- a/ggml/src/ggml-cpu/ops.cpp
 +++ b/ggml/src/ggml-cpu/ops.cpp
 @@ -11293,6 +11293,70 @@ void ggml_compute_forward_solve_tri(const struct ggml_compute_params * params, s
