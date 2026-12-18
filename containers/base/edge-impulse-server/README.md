@@ -19,7 +19,8 @@ The models are the executable `.eim` files under `/models`, the model name is th
 without the extension, subdirectories included. The images bundle the out-of-the-box models under
 `/models/ootb/ei` (`ootb/ei/yolo-x-nano`). The CPU builds go in `models/ei-ootb-models/arm64/` of
 [edge-impulse-runner](../../ai/edge-impulse-runner/README.md), the QNN builds in the same folder of
-[edge-impulse-npu-runner](../../ai/edge-impulse-npu-runner/README.md), and each image copies its own. Each
+[edge-impulse-npu-runner](../../ai/edge-impulse-npu-runner/README.md), and each image copies its own: a model
+offered on the NPU boards with a CPU build only is in both folders. Each
 brick moving to these images adds its models to the matching folder, the first one in a folder with the
 `COPY` line of its image too, since a `COPY` matching no file fails the build. The compose file mounts the
 models the app CLI installs next to them, `edge-impulse/<dir>/<name>`, and the folder of the custom model
