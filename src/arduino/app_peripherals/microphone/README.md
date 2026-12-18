@@ -91,3 +91,4 @@ next one.
 - `channels`: (optional) number channels (default: 1)
 - `format`: (optional) Aaudio format (default: 'S16_LE')
 - `periodsize`: (optional) buffer chunk dymension (default: 1024)
+- `backlog_s`: (optional, local microphones only) how much audio, in seconds, the device keeps while the app is not reading, before audio is lost. It adds no delay while the app keeps up (default: None, four chunks)
