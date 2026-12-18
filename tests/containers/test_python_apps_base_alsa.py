@@ -41,6 +41,21 @@ def test_asoundrc_does_not_depend_on_the_runtime_environment(tmp_path: Path):
     assert "pcm.plug_card_9_dev_4_spk" in baked
 
 
+@pytest.mark.skipif(BASH is None or sys.platform == "win32", reason="needs a POSIX bash")
+def test_shared_microphones_deliver_short_pieces_and_keep_half_a_second(tmp_path: Path):
+    """Every shared microphone sets how often it delivers audio and how much it keeps; the speakers are left as they are."""
+    asoundrc = _generate(tmp_path)
+
+    microphones = asoundrc.count("type dsnoop")
+    assert microphones == 50
+    assert asoundrc.count("period_time 10000") == microphones
+    assert asoundrc.count("buffer_time 500000") == microphones
+
+    speaker = asoundrc[asoundrc.index("pcm.dmix_card_0_dev_0_spk") : asoundrc.index("pcm.plug_card_0_dev_0_spk")]
+    assert "period_time" not in speaker
+    assert "buffer_time" not in speaker
+
+
 def test_image_bakes_asoundrc_and_run_sh_regenerates_it_only_when_missing():
     dockerfile = (IMAGE_DIR / "Dockerfile").read_text()
     assert "HOME=/home/app bash /provision-alsa-devices.sh" in dockerfile

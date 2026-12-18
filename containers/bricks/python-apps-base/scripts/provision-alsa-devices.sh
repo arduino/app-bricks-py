@@ -11,6 +11,13 @@ ASOUND_CONF="$HOME/.asoundrc"
 MAX_CARDS=10  # Number of cards
 MAX_DEVICES=5 # Number of devices per card
 
+# The shared microphone delivers audio in pieces of this length to every app that
+# reads it. The library regroups them into the chunk size each app asks for, so
+# a short piece only sets how soon the audio is available.
+MIC_PERIOD_US=10000
+# How much audio the shared microphone keeps for an app that is late in reading
+MIC_BUFFER_US=500000
+
 cat > "$ASOUND_CONF" << 'EOF'
 # Auto-generated ALSA configurations for sound cards 0-9 each with devices 0-4
 EOF
@@ -24,7 +31,11 @@ pcm.dsnoop_card_${CARD_NUM}_dev_${DEV_NUM}_mic {
     type dsnoop
     ipc_key $((1224 + CARD_NUM * 10 + DEV_NUM))
     ipc_key_add_uid true
-    slave.pcm "hw:${CARD_NUM},${DEV_NUM}"
+    slave {
+        pcm "hw:${CARD_NUM},${DEV_NUM}"
+        period_time $MIC_PERIOD_US
+        buffer_time $MIC_BUFFER_US
+    }
 }
 
 pcm.plug_card_${CARD_NUM}_dev_${DEV_NUM}_mic {
