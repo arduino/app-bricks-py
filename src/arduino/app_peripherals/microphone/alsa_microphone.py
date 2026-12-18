@@ -23,6 +23,10 @@ _SYSFS_SOUND = "/sys/class/sound"
 # Chunks the device keeps when none is asked for (ALSA default)
 _DEFAULT_PERIODS = 4
 
+# Audio a shared device is asked to keep when backlog_s is not given. The shared device
+# delivers short pieces, so four of them would be too little for an app that is late.
+_SHARED_BACKLOG_S = 0.5
+
 
 class ALSAMicrophone(BaseMicrophone):
     """
@@ -63,12 +67,14 @@ class ALSAMicrophone(BaseMicrophone):
                 - Strings: 'int16', '<i2', '>f4', 'float32'
                 - Tuple of (format, is_packed): to specify if the format is packed (e.g. 24-bit audio)
                 Default: np.int16 - 16-bit signed platform-endian.
-            buffer_size (int): Size of the audio buffer (default: 1024).
+            buffer_size (int): Size of the audio buffer, in frames: every chunk returned
+                by the microphone has this size. When the device delivers audio in pieces
+                of another size, they are regrouped (default: 1024).
             shared (bool): ALSA device sharing mode.
-                - False: Opens the device in exclusive mode to provide lowest latency
+                - False: Opens the device in exclusive mode
                     but another application will fail when this instance is using the device.
                 - True: Opens the device in shared mode to allow other applications to use
-                    it at the same time but introduces higher latency. Will fail when another
+                    it at the same time. Will fail when another
                     instance is already using the device in exclusive mode.
                 Default: True.
             auto_reconnect (bool, optional): Enable automatic reconnection on failure.
@@ -81,11 +87,9 @@ class ALSAMicrophone(BaseMicrophone):
                 device can't keep that much, a warning tells how much it keeps: a
                 device opened with shared=True keeps a fixed amount, which is the
                 same for all the applications that share it.
-                - None: the device keeps four chunks of buffer_size.
+                - None: the device keeps four chunks of buffer_size, or as much as
+                    it can when opened with shared=True.
                 Default: None.
-
-            Note: When shared=True, only higher buffer size values are supported due to
-                ALSA limitations (~2000).
 
         Raises:
             MicrophoneConfigError: If the format is not supported or backlog_s is not a positive number.
@@ -109,6 +113,10 @@ class ALSAMicrophone(BaseMicrophone):
         logger.info(f"Using microphone {self.device_stable_ref}{requested}")
 
         self._pcm: alsaaudio.PCM | None = None
+
+        # The device can deliver audio in pieces of a size other than buffer_size: they are regrouped
+        self._device_chunk = self.buffer_size
+        self._pending = np.empty(0, dtype=self.format)
 
         self._last_reconnection_attempt = 0.0  # Used for auto-reconnection when _read_audio is called
 
@@ -428,10 +436,12 @@ class ALSAMicrophone(BaseMicrophone):
                 card_idx, device_idx = self._resolve_runtime_ref(self.device_stable_ref)
                 device = f"plughw:CARD={card_idx},DEV={device_idx}"
 
-            if self.backlog_s is None:
-                info = self._open_pcm(device)
-            else:
+            if self.backlog_s is not None:
                 info = self._open_pcm_with_backlog(device, self.backlog_s)
+            elif device.startswith("plug_card_"):
+                info = self._open_pcm_with_backlog(device, _SHARED_BACKLOG_S, warn=False)
+            else:
+                info = self._open_pcm(device)
 
             actual_rate = info["rate"]
             if self.sample_rate != actual_rate:
@@ -448,10 +458,10 @@ class ALSAMicrophone(BaseMicrophone):
                 logger.warning(f"Requested format {self._alsa_format_name} not supported by {device}. Using {actual_format_name} instead.")
                 self.format = _alsa_format_name_to_dtype(actual_format_name)
 
-            actual_buffer_size = info["period_size"]
-            if self.buffer_size != actual_buffer_size:
-                logger.warning(f"Requested buffer_size {self.buffer_size} not supported by {device}. Using {actual_buffer_size} instead.")
-                self.buffer_size = actual_buffer_size
+            self._device_chunk = info["period_size"]
+            self._pending = np.empty(0, dtype=self.format)
+            if self.buffer_size != self._device_chunk:
+                logger.debug(f"{device} delivers pieces of {self._device_chunk} frames: regrouping them into chunks of {self.buffer_size}.")
 
         except MicrophoneOpenError:
             raise
@@ -488,7 +498,7 @@ class ALSAMicrophone(BaseMicrophone):
         self._pcm = pcm
         return pcm.info()
 
-    def _open_pcm_with_backlog(self, device: str, backlog_s: float) -> dict[str, Any]:
+    def _open_pcm_with_backlog(self, device: str, backlog_s: float, warn: bool = True) -> dict[str, Any]:
         """
         Open the capture device so that it keeps at least backlog_s seconds of audio.
 
@@ -496,7 +506,8 @@ class ALSAMicrophone(BaseMicrophone):
         chunk size. A device can use a chunk size or a sample rate other than the
         requested ones (the shared device always uses its own chunk size): in that
         case the number is worked out again from the actual values and the device
-        is reopened. A device that can't keep that much is used anyway.
+        is reopened. A device that can't keep that much is used anyway, with a
+        warning unless warn is False.
 
         Returns:
             dict: The actual parameters of the open device.
@@ -507,7 +518,8 @@ class ALSAMicrophone(BaseMicrophone):
         except alsaaudio.ALSAAudioError as e:
             if "busy" in str(e):
                 raise
-            logger.warning(f"{device} can't keep {backlog_s:g}s of audio ({e}). Using the default instead.")
+            if warn:
+                logger.warning(f"{device} can't keep {backlog_s:g}s of audio ({e}). Using the default instead.")
             return self._open_pcm(device)
 
         wanted_frames = math.ceil(backlog_s * info["rate"])
@@ -525,7 +537,7 @@ class ALSAMicrophone(BaseMicrophone):
                     info = self._open_pcm(device, periods)
                 kept_frames = info.get("buffer_size", 0)
 
-        if kept_frames < wanted_frames:
+        if warn and kept_frames < wanted_frames:
             kept_s = kept_frames / info["rate"]
             logger.warning(f"Requested backlog_s {backlog_s:g}s not supported by {device}. Using {kept_s:.3g}s instead.")
 
@@ -540,10 +552,33 @@ class ALSAMicrophone(BaseMicrophone):
                 logger.warning(f"Error closing PCM device: {e}")
             finally:
                 self._pcm = None
+                self._pending = np.empty(0, dtype=self.format)
 
     def _read_audio(self) -> np.ndarray | None:
         """
-        Read a single audio chunk from the ALSA microphone.
+        Read a single audio chunk of buffer_size frames from the ALSA microphone.
+
+        The pieces delivered by the device are regrouped when they have another
+        size: short ones are joined, long ones are split and the rest is kept
+        for the next chunk.
+        """
+        if self._device_chunk == self.buffer_size and len(self._pending) == 0:
+            return self._read_piece()
+
+        wanted = self.buffer_size * self.channels
+        while len(self._pending) < wanted:
+            piece = self._read_piece()
+            if piece is None:
+                return None
+            self._pending = np.concatenate((self._pending, piece))
+
+        chunk = self._pending[:wanted]
+        self._pending = self._pending[wanted:].copy()
+        return chunk
+
+    def _read_piece(self) -> np.ndarray | None:
+        """
+        Read a single piece of audio from the ALSA microphone, of the size the device delivers.
 
         Automatically attempts to reconnect if the device is disconnected
         until the device is available again.

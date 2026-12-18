@@ -153,7 +153,8 @@ class Microphone:
                         while the app is not reading, before audio is lost. It adds no
                         delay while the app keeps up. A device opened with shared=True
                         keeps a fixed amount: a warning tells when it is less than
-                        requested. None keeps four chunks of buffer_size. Default: None.
+                        requested. None keeps four chunks of buffer_size, or as much as
+                        the device can when it is shared. Default: None.
                 WebSocket Microphone Parameters:
                     port (int): WebSocket server port. Default: 8080
                     timeout (float): Connection timeout in seconds. Default: 3.0

@@ -269,9 +269,10 @@ class TestALSABacklog:
 
         return factory
 
-    def test_default_keeps_the_alsa_default(self, pcm_registry):
+    @pytest.mark.parametrize("device", ["CARD=SomeCard,DEV=0", "pipewire:NODE=SomeNode"])
+    def test_default_keeps_the_alsa_default(self, pcm_registry, device):
         """Test that nothing changes in how the device is opened when backlog_s is not given."""
-        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0")
+        mic = ALSAMicrophone(device=device, shared=False)
         assert mic.backlog_s is None
 
         with patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", wraps=alsaaudio.PCM) as pcm:
@@ -279,6 +280,34 @@ class TestALSABacklog:
 
         assert pcm.call_count == 1
         assert "periods" not in pcm.call_args.kwargs
+
+    def test_shared_default_keeps_what_the_shared_device_can(self, pcm_registry):
+        """Test that a shared device, which delivers short pieces, is asked to keep half a second of them."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", sample_rate=16000, buffer_size=1024, shared=True)
+
+        with patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=self._imposing_period(160)):
+            mic.start()
+
+        assert pcm_registry.get_last_instance().info()["buffer_size"] == 8000
+
+    def test_shared_default_is_quiet_when_the_device_keeps_less(self, pcm_registry):
+        """Test that no warning is logged when a shared device keeps less and backlog_s was not given."""
+        real_pcm = alsaaudio.PCM
+
+        def capped(**kwargs):
+            kwargs["periods"] = min(kwargs.get("periods", 4), 3)
+            return real_pcm(**kwargs)
+
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", shared=True)
+
+        with (
+            patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=capped),
+            patch("arduino.app_peripherals.microphone.alsa_microphone.logger.warning") as warning,
+        ):
+            mic.start()
+
+        assert mic.is_started()
+        assert not warning.called
 
     @pytest.mark.parametrize(
         "device, shared, expected",
@@ -315,7 +344,7 @@ class TestALSABacklog:
         assert pcm.call_count == 2
         assert pcm.call_args_list[0].kwargs["periods"] == 32  # Worked out from the requested chunk size
         assert pcm.call_args_list[1].kwargs["periods"] == 200  # 2 s at 16 kHz in chunks of 160 frames
-        assert mic.buffer_size == 160
+        assert mic.buffer_size == 1024
         assert pcm_registry.get_last_instance().info()["buffer_size"] >= 2.0 * 16000
 
     def test_backlog_is_kept_on_reopen(self, pcm_registry):
@@ -390,6 +419,106 @@ class TestALSABacklog:
         mic.start()
 
         assert pcm_registry.get_last_instance().periods == 25
+
+
+class TestALSARegrouping:
+    """Test that every chunk has buffer_size frames whatever the size of the pieces the device delivers."""
+
+    @staticmethod
+    def _delivering(period_size):
+        """Return a PCM factory for a device that delivers pieces of its own size, numbered from 0 on."""
+        real_pcm = alsaaudio.PCM
+
+        def factory(**kwargs):
+            kwargs["periodsize"] = period_size
+            pcm = real_pcm(**kwargs)
+            sent = 0
+
+            def read():
+                nonlocal sent
+                piece = np.arange(sent, sent + period_size, dtype=np.int16)
+                sent += period_size
+                return (period_size, piece.tobytes())
+
+            pcm.read.side_effect = read
+            return pcm
+
+        return factory
+
+    @pytest.mark.parametrize("period_size", [160, 480, 1000, 2000, 4096])
+    def test_chunks_have_the_requested_size(self, pcm_registry, period_size):
+        """Test that short pieces are joined and long ones are split, losing and repeating nothing."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", buffer_size=1024)
+
+        with patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=self._delivering(period_size)):
+            mic.start()
+            chunks = [mic._read_audio() for _ in range(10)]
+
+        assert mic.buffer_size == 1024
+        assert all(chunk is not None and len(chunk) == 1024 for chunk in chunks)
+        assert np.array_equal(np.concatenate(chunks), np.arange(10240, dtype=np.int16))
+
+    def test_long_pieces_are_read_only_when_needed(self, pcm_registry):
+        """Test that the device is not read again while enough audio is left from the last piece."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", buffer_size=1024)
+
+        with patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=self._delivering(4096)):
+            mic.start()
+            for _ in range(8):
+                mic._read_audio()
+
+        assert pcm_registry.get_last_instance().read.call_count == 2
+
+    def test_matching_size_reads_once_per_chunk(self, pcm_registry):
+        """Test that a device delivering pieces of buffer_size frames is read once per chunk."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", buffer_size=1024)
+        mic.start()
+        for _ in range(5):
+            assert len(mic._read_audio()) == 1024
+
+        assert pcm_registry.get_last_instance().read.call_count == 5
+
+    def test_no_warning_when_the_device_delivers_another_size(self, pcm_registry):
+        """Test that the size of the pieces of the device is not reported as a problem."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", buffer_size=1024)
+
+        with (
+            patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=self._delivering(160)),
+            patch("arduino.app_peripherals.microphone.alsa_microphone.logger.warning") as warning,
+        ):
+            mic.start()
+
+        assert not warning.called
+
+    def test_no_data_keeps_what_was_read(self, pcm_registry):
+        """Test that a read with no data returns None and the audio read so far is not lost."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", buffer_size=1024)
+
+        with patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=self._delivering(160)):
+            mic.start()
+            pcm = pcm_registry.get_last_instance()
+            delivering = pcm.read.side_effect
+            pieces = iter([delivering(), delivering(), (0, b"")])
+            pcm.read.side_effect = lambda: next(pieces)
+            assert mic._read_audio() is None
+
+            pcm.read.side_effect = delivering
+            chunk = mic._read_audio()
+
+        assert np.array_equal(chunk, np.arange(1024, dtype=np.int16))
+
+    def test_leftover_is_dropped_when_the_device_is_reopened(self, pcm_registry):
+        """Test that audio left from before a stop is not joined to the audio read after it."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", buffer_size=1024)
+
+        with patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=self._delivering(2000)):
+            mic.start()
+            mic._read_audio()
+            mic.stop()
+            mic.start()
+            chunk = mic._read_audio()
+
+        assert np.array_equal(chunk, np.arange(1024, dtype=np.int16))
 
 
 class TestALSADeviceDisconnection:
