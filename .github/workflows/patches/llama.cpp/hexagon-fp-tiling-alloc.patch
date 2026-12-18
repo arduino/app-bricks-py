@@ -1,7 +1,8 @@
 diff --git a/ggml/src/ggml-hexagon/htp-repack.h b/ggml/src/ggml-hexagon/htp-repack.h
+index 178d89e200..ce9fe8ee0f 100644
 --- a/ggml/src/ggml-hexagon/htp-repack.h
 +++ b/ggml/src/ggml-hexagon/htp-repack.h
-@@ -35,7 +35,8 @@
+@@ -36,7 +36,8 @@ static inline bool htp_is_tiled_weight_tensor(const struct ggml_tensor * t) {
          return false;
      }
      if (!htp_is_quantized_weight_type(t->type)) {

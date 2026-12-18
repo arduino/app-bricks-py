@@ -9,10 +9,10 @@ Subject: [PATCH] gemma4: keep per-layer input embeddings contiguous for
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/src/models/gemma4.cpp b/src/models/gemma4.cpp
-index 491ef1283..fb954dbf8 100644
+index 2725c33a19..faede5fbf0 100644
 --- a/src/models/gemma4.cpp
 +++ b/src/models/gemma4.cpp
-@@ -601,7 +601,8 @@ ggml_tensor * llama_model_gemma4::graph::project_per_layer_inputs(ggml_tensor *
+@@ -602,7 +602,8 @@ ggml_tensor * llama_model_gemma4::graph::project_per_layer_inputs(ggml_tensor *
      cb(inp_per_layer, "inp_per_layer", -1);
  
      // permute to shape: [n_embd_per_layer, n_tokens, n_layer]
