@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: MPL-2.0
 
+import errno
+
 import pytest
 from unittest.mock import patch
 
@@ -201,6 +203,60 @@ class TestALSAErrorManagement:
         pcm_instance.read.side_effect = alsaaudio.ALSAAudioError("Buffer overrun")
 
         mic.capture()
+
+    def test_lost_audio_is_counted_and_reported(self, pcm_registry):
+        """Test that an overrun of the device is counted and reported with a warning."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0")
+        mic.start()
+        assert mic.overruns == 0
+
+        pcm_instance = pcm_registry.get_last_instance()
+        pcm_instance.read.side_effect = None
+        pcm_instance.read.return_value = (-errno.EPIPE, b"")
+
+        with patch.object(mic.logger, "warning") as warning:
+            mic.capture()
+
+        assert mic.overruns == 1
+        assert warning.call_count == 1
+        assert "Audio was lost" in warning.call_args.args[0]
+        assert "1 time since the last report, 1 in total" in warning.call_args.args[0]
+
+    def test_lost_audio_warnings_are_spaced_out(self, pcm_registry):
+        """Test that repeated overruns are all counted but reported at most once per interval."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0")
+        mic.start()
+
+        pcm_instance = pcm_registry.get_last_instance()
+        pcm_instance.read.side_effect = None
+        pcm_instance.read.return_value = (-errno.EPIPE, b"")
+
+        with (
+            patch.object(mic.logger, "warning") as warning,
+            patch("arduino.app_peripherals.microphone.alsa_microphone.time.monotonic") as monotonic,
+        ):
+            monotonic.return_value = 100.0
+            for _ in range(5):
+                mic.capture()
+            assert warning.call_count == 1
+
+            monotonic.return_value = 111.0
+            mic.capture()
+
+        assert mic.overruns == 6
+        assert warning.call_count == 2
+        assert "5 times since the last report, 6 in total" in warning.call_args.args[0]
+
+    def test_regular_reads_report_no_lost_audio(self, pcm_registry):
+        """Test that reads returning audio are not counted as lost audio."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0")
+        mic.start()
+
+        with patch.object(mic.logger, "warning") as warning:
+            assert mic.capture() is not None
+
+        assert mic.overruns == 0
+        assert not warning.called
 
     def test_stop_with_close_error(self, pcm_registry):
         """Test that stop handles close errors gracefully."""
