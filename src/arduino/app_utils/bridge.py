@@ -8,7 +8,6 @@ import inspect
 import os
 import threading
 
-from arduino.router_bridge import DEFAULT_ADDRESS
 from arduino.router_bridge import Bridge as RouterBridge
 
 from .errors import AppError
@@ -23,13 +22,14 @@ _bridge_lock = threading.Lock()
 
 def _get_bridge() -> RouterBridge:
     """Returns the app-wide shared bridge, connecting it on first use. The router address is taken
-    from the APP_SOCKET environment variable, falling back to the library default. An app whose
-    router cannot be reached must fail rather than run half-connected: AppError is raised.
+    from the APP_SOCKET environment variable, else the library finds the router at its default location.
+    An app whose router cannot be reached must fail rather than run half-connected: AppError is raised.
     """
     global _bridge
     with _bridge_lock:
         if _bridge is None:
-            bridge = RouterBridge(os.environ.get("APP_SOCKET", DEFAULT_ADDRESS))
+            app_socket = os.environ.get("APP_SOCKET")
+            bridge = RouterBridge(app_socket) if app_socket else RouterBridge()
             if not bridge.connect(timeout=_connect_timeout):
                 bridge.disconnect()
                 raise AppError(
