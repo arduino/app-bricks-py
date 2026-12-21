@@ -147,6 +147,10 @@ RUN set -ex; \
     python -m compileall /usr/local/lib
 
 COPY conf/libcamera.yaml /etc/libcamera/configuration.yaml
+# Keep libcamera on the CPU soft ISP. On the OPE hardware ISP (kernel 7.2) libcamera 0.8.0-qcom1 aborts the process on
+# about 1 camera stop in 8 (assertion queuedRequests_.empty() in PipelineHandler::stop()). Remove once the package
+# fixes it.
+ENV NO_OPE=1
 
 # Baked fastrpc DSP path config for all supported devices. The startup script
 # below copies it into /usr/share/hexagon-dsp/conf.d as
