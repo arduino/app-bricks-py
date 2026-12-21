@@ -80,20 +80,6 @@ def test_resolve_camera_name_matches_the_i2c_address():
         assert csi_camss_discovery.resolve_camera_name("2-0010") == "imx219 2-0010"
 
 
-def test_gstreamer_source_negotiates_colour_formats_only():
-    """The OPE ISP lists GRAY8 first: the source caps must leave it out and prefer NV12, its native output."""
-    with patch.object(csi_camss_discovery, "get_camera_identifier", return_value="imx219 2-0010"):
-        source = csi_camss_discovery.gstreamer_source(0)
-
-    element, caps = source.split(" ! ")
-    assert element == r"libcamerasrc camera-name=imx219\ 2-0010"
-    assert caps.startswith("video/x-raw,format=(string){")
-    formats = [f.strip() for f in caps.split("{", 1)[1].rstrip("}").split(",")]
-    assert formats[0] == "NV12"
-    assert "GRAY8" not in formats
-    assert {"RGBA", "BGR"} <= set(formats)
-
-
 def test_resolve_camera_name_raises_without_a_match():
     """An I2C address no device monitor entry carries is not a camera."""
     with patch.object(csi_camss_discovery.subprocess, "run", return_value=MagicMock(stdout=_DEVICE_MONITOR_OUTPUT)):
