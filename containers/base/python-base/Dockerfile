@@ -147,7 +147,6 @@ RUN set -ex; \
     python -m compileall /usr/local/lib
 
 COPY conf/libcamera.yaml /etc/libcamera/configuration.yaml
-COPY conf/libcamera-imx219.yaml /usr/share/libcamera/ipa/softisp/imx219.yaml
 
 # Baked fastrpc DSP path config for all supported devices. The startup script
 # below copies it into /usr/share/hexagon-dsp/conf.d as
