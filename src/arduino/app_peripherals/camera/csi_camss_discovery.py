@@ -318,7 +318,13 @@ def get_camera_identifier(camera_id: int) -> str:
     return resolve_camera_name(i2c_addr)
 
 
+# Colour formats the source may negotiate, in order of preference: NV12 is the native output of the OPE
+# hardware ISP, the RGB ones come from the CPU soft ISP. The OPE ISP lists GRAY8 first, and an unconstrained
+# negotiation picks it.
+_COLOR_FORMATS = "{ NV12, BGR, RGB, BGRx, RGBx, BGRA, RGBA }"
+
+
 def gstreamer_source(camera_id: int) -> str:
-    """Build the libcamerasrc GStreamer source element for the given CSIPHY index."""
+    """Build the libcamerasrc GStreamer source for the given CSIPHY index, limited to colour formats."""
     camera_name = get_camera_identifier(camera_id).replace(" ", r"\ ")  # Escape spaces for GStreamer pipeline
-    return f"libcamerasrc camera-name={camera_name}"
+    return f"libcamerasrc camera-name={camera_name} ! video/x-raw,format=(string){_COLOR_FORMATS}"
