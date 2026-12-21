@@ -322,3 +322,28 @@ def gstreamer_source(camera_id: int) -> str:
     """Build the libcamerasrc GStreamer source element for the given CSIPHY index."""
     camera_name = get_camera_identifier(camera_id).replace(" ", r"\ ")  # Escape spaces for GStreamer pipeline
     return f"libcamerasrc camera-name={camera_name}"
+
+
+def ope_present() -> bool:
+    """True if libcamera processes the frames on the OPE hardware ISP rather than on the CPU soft ISP."""
+    if os.environ.get("NO_OPE"):  # The libcamera package's own switch back to the soft ISP
+        return False
+    try:
+        find_camss_media_device("qcom-camss-ope")
+    except RuntimeError:
+        return False
+    return True
+
+
+def gstreamer_caps(width: int, height: int, fps: int) -> str:
+    """
+    Build the GStreamer caps between libcamerasrc and the appsink.
+
+    The OPE hardware ISP lists GRAY8 before its colour formats, so NV12 is requested explicitly and reaches the
+    appsink as is: the application converts it to BGR several times faster than GStreamer does. The CPU soft ISP
+    outputs RGB, which GStreamer converts to BGR.
+    """
+    caps = f"width={width},height={height},framerate={fps}/1"
+    if ope_present():
+        return f"video/x-raw,format=NV12,{caps}"
+    return f"video/x-raw,{caps} ! videoconvert ! video/x-raw,format=BGR"

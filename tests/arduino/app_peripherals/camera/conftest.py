@@ -90,6 +90,10 @@ class _FakeCSIBackend:
     def gstreamer_source(camera_id):
         return f"fakesrc camera={camera_id}"
 
+    @staticmethod
+    def gstreamer_caps(width, height, fps):
+        return f"video/x-raw,width={width},height={height},framerate={fps}/1"
+
 
 @pytest.fixture
 def two_csi_cameras_only(monkeypatch):

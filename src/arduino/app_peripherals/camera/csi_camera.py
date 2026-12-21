@@ -27,6 +27,21 @@ class _CsiBackend(Protocol):
     list_camera_ids: Callable[[], list[int]]
     get_camera_identifier: Callable[[int], str]
     gstreamer_source: Callable[[int], str]
+    gstreamer_caps: Callable[[int, int, int], str]
+
+
+# Full-range (sYCC) NV12 rescaled to the limited range OpenCV's NV12 conversion expects
+_Y_TO_LIMITED = np.round(np.arange(256) * 219 / 255 + 16).astype(np.uint8)
+_UV_TO_LIMITED = np.round((np.arange(256) - 128) * 224 / 255 + 128).astype(np.uint8)
+
+
+def _nv12_full_range_to_bgr(frame: np.ndarray) -> np.ndarray:
+    """Convert a full-range NV12 frame, a single plane of height * 3/2 rows, to BGR."""
+    height = frame.shape[0] * 2 // 3
+    limited = np.empty_like(frame)
+    cv2.LUT(frame[:height], _Y_TO_LIMITED, dst=limited[:height])
+    cv2.LUT(frame[height:], _UV_TO_LIMITED, dst=limited[height:])
+    return cv2.cvtColor(limited, cv2.COLOR_YUV2BGR_NV12)
 
 
 _BACKENDS: dict[str, _CsiBackend] = {
@@ -177,9 +192,7 @@ class CSICamera(BaseCamera):
 
         gstreamer_pipeline = (
             f"{self._backend.gstreamer_source(self._camera_id)} ! "
-            f"video/x-raw,width={width},height={height},framerate={self.fps}/1 ! "
-            "videoconvert ! "
-            "video/x-raw,format=BGR ! "
+            f"{self._backend.gstreamer_caps(width, height, self.fps)} ! "
             "appsink drop=true max-buffers=1"
         )
 
@@ -200,6 +213,7 @@ class CSICamera(BaseCamera):
             ret, frame = self._cap.read()
             if not ret:
                 raise RuntimeError(f"Read test failed for camera {self.name}")
+            frame = self._to_bgr(frame)
 
             if self.resolution and self.resolution[0] and self.resolution[1]:
                 # Verify resolution setting
@@ -219,6 +233,11 @@ class CSICamera(BaseCamera):
                 self._cap.release()
                 self._cap = None
             raise
+
+    @staticmethod
+    def _to_bgr(frame: np.ndarray) -> np.ndarray:
+        """Return the frame as BGR: a single-plane frame is the full-range NV12 of the OPE hardware ISP."""
+        return _nv12_full_range_to_bgr(frame) if frame.ndim == 2 else frame
 
     def _close_camera(self) -> None:
         """Close the CSI camera connection."""
@@ -256,7 +275,7 @@ class CSICamera(BaseCamera):
             if not ret or not cap.isOpened():
                 raise CameraReadError(f"Invalid frame returned")
 
-            return frame
+            return self._to_bgr(frame)
 
         except (CameraOpenError, CameraReadError, Exception) as e:
             self.logger.error(
