@@ -113,7 +113,6 @@ follow ``common/gguf_naming.py`` — the file stem for models the curated catalo
 declares, the output-dir-relative path for ad-hoc downloads.
 """
 
-import fnmatch
 import functools
 import os
 import re
@@ -143,7 +142,7 @@ import json
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from common.download_marker import MARKER_NAME, read_marker, write_marker
-from common.gguf_naming import catalog_gguf_declarations, declaration_covers, gguf_model_name, multimodal_model_name
+from common.gguf_naming import catalog_gguf_declarations, declaration_covers, gguf_model_name, multimodal_model_name, name_matches
 from common.model_size import paths_size_mb, size_mb
 from common.model_metadata import (
     KIND_MULTIMODAL,
@@ -934,7 +933,8 @@ def gguf_pattern(spec: str, mmproj: bool = False) -> str:
 
     A bare quantization is widened (``Q4_0`` -> ``*Q4_0*.gguf``); an explicit glob or
     a full file name is taken as it stands, which is how a single specific file can be
-    pinned without a URL (``gemma-4-E2B-it-Q4_0.gguf``).
+    pinned without a URL (``gemma-4-E2B-it-Q4_0.gguf``). The pattern is matched ignoring
+    case (``matches_pattern``), so ``Q4_0`` also selects ``model-q4_0.gguf``.
     """
     if "*" in spec or spec.endswith(".gguf"):
         return spec
@@ -1334,12 +1334,14 @@ def narrow_to_published_or_exit(source: dict) -> None:
 
 
 def matches_pattern(path: str, pattern: str) -> bool:
-    """fnmatch a repo-relative *path* against *pattern*.
+    """fnmatch a repo-relative *path* against *pattern*, ignoring case.
 
     Patterns are written against file names (e.g. ``*Q4_0*.gguf``), but some repos nest
-    their files in per-quantization folders, so the full path is matched too.
+    their files in per-quantization folders, so the full path is matched too. Case is
+    ignored because the same quantization is ``model-Q4_0.gguf`` at one publisher and
+    ``model-q4_0.gguf`` at the next (``name_matches``).
     """
-    return fnmatch.fnmatch(path, pattern) or fnmatch.fnmatch(path.split("/")[-1], pattern)
+    return name_matches(path, pattern) or name_matches(path.split("/")[-1], pattern)
 
 
 def pattern_selects(path: str, pattern: str) -> bool:
@@ -1613,14 +1615,14 @@ def download_matched_files(
 
 
 def delete_matched_files(output_dir: str, models_base: str, allow_pattern: str, verbose: bool = False):
-    """Delete files inside output_dir whose names match allow_pattern (fnmatch-style).
+    """Delete files inside output_dir whose names match allow_pattern (``matches_pattern``).
     After deletion, removes any empty subdirectories but never output_dir itself.
     """
     base = Path(output_dir)
     if not base.exists():
         emit_json_info(f"Directory does not exist, nothing to delete: {output_dir}")
         return
-    matched = [f for f in base.rglob("*") if f.is_file() and fnmatch.fnmatch(f.name, allow_pattern)]
+    matched = [f for f in base.rglob("*") if f.is_file() and matches_pattern(f.name, allow_pattern)]
     if not matched:
         emit_json_info(f"No files matching '{allow_pattern}' found in {output_dir}")
         return

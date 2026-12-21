@@ -16,6 +16,7 @@ from common.gguf_naming import (
     gguf_basename,
     gguf_model_name,
     multimodal_model_name,
+    name_matches,
 )
 from common.models_list import _iter_platform_variables, load_models_list
 
@@ -183,3 +184,17 @@ def test_catalog_gguf_declarations_reads_a_models_list(tmp_path):
         '              model_directory: "google/gemma-gguf"\n'
     )
     assert catalog_gguf_declarations(str(yaml_path)) == [GgufDeclaration("google/gemma-gguf", "gemma-Q4_0.gguf", "llamacpp:gemma-Q4_0")]
+
+
+@pytest.mark.parametrize(
+    "name, pattern, expected",
+    [
+        ("model-q4_0.gguf", "*Q4_0*.gguf", True),
+        ("model-Q4_0.gguf", "*q4_0*.gguf", True),
+        ("MODEL-Q4_0.GGUF", "*Q4_0*.gguf", True),
+        ("model-q8_0.gguf", "*Q4_0*.gguf", False),
+    ],
+)
+def test_name_matches_ignores_case(name, pattern, expected):
+    """The same on every platform: fnmatch.fnmatch would ignore case on Windows only."""
+    assert name_matches(name, pattern) is expected

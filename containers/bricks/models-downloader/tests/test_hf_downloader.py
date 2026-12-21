@@ -2603,6 +2603,60 @@ def test_no_match_error_names_each_pattern_that_was_tried(monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
+# Quantizations the publisher spells in lowercase: matched on every platform
+# --------------------------------------------------------------------------- #
+MINERVA = "sapienzanlp/Minerva-7B-instruct-v1.0-GGUF"
+MINERVA_FILES = (
+    "minerva-7b-instruct-v1.0-f16.gguf",
+    "minerva-7b-instruct-v1.0-f32.gguf",
+    "minerva-7b-instruct-v1.0-q4_0.gguf",
+    "minerva-7b-instruct-v1.0-q4_k_m.gguf",
+    "minerva-7b-instruct-v1.0-q6_k.gguf",
+    "minerva-7b-instruct-v1.0-q8_0.gguf",
+)
+
+
+def test_download_of_a_bare_repository_finds_a_lowercase_quantization(tmp_path, monkeypatch, stub_download, capsys):
+    """The reported bug: on Linux "*Q4_0*.gguf" did not match "...-q4_0.gguf", and every fallback failed."""
+    models_dir = tmp_path / "models" / "llamacpp"
+    models_dir.mkdir(parents=True)
+    monkeypatch.setattr(hf_downloader, "list_repo_matches", _repo_holding(*MINERVA_FILES))
+
+    _run_main(monkeypatch, "--model-url", MINERVA, "--output-dir", str(models_dir))
+
+    assert stub_download == ["*Q4_0*.gguf"]
+    assert not any(event["event"] == "error" for event in read_events(capsys))
+
+
+@pytest.mark.parametrize(
+    "key, expected",
+    [
+        (f"{MINERVA}:q4_k_m", "minerva-7b-instruct-v1.0-q4_k_m.gguf"),
+        (f"{MINERVA}:Q4_K_M", "minerva-7b-instruct-v1.0-q4_k_m.gguf"),
+        (f"{MINERVA}:Q8_0", "minerva-7b-instruct-v1.0-q8_0.gguf"),
+    ],
+)
+def test_a_named_quantization_selects_the_file_whatever_its_case(key, expected):
+    pattern = resolve_model_source(key)["allow_pattern"]
+    assert [path for path in MINERVA_FILES if matches_pattern(path, pattern)] == [expected]
+
+
+def test_a_lowercase_fallback_on_disk_is_checked_kept_and_deleted(tmp_path, monkeypatch, stub_download, capsys):
+    """--check, a repeated download and --delete all read the disk with the same patterns."""
+    models_dir, repo = _qwen_repo(tmp_path, "qwen3-0.6b-q8_0.gguf")
+    monkeypatch.setattr(hf_downloader, "list_repo_matches", _unreachable_hub)
+
+    _run_main(monkeypatch, "--check", "--model-url", "unsloth/Qwen3-0.6B-GGUF", "--output-dir", str(models_dir))
+    assert read_events(capsys)[-1]["description"] == "Model exists: *Q8_0*.gguf"
+
+    _run_main(monkeypatch, "--model-url", "unsloth/Qwen3-0.6B-GGUF", "--output-dir", str(models_dir))
+    assert stub_download == []
+
+    _run_main(monkeypatch, "--delete", "--model-url", "unsloth/Qwen3-0.6B-GGUF", "--output-dir", str(models_dir))
+    assert not repo.exists()
+
+
+# --------------------------------------------------------------------------- #
 # The projector: named by key or URL next to either model syntax, F16 then BF16
 # --------------------------------------------------------------------------- #
 GEMMA = "unsloth/gemma-3-4b-it-GGUF"

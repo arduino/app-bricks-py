@@ -43,7 +43,6 @@ list action instead of trusting it.
 import argparse
 import atexit
 import fcntl
-import fnmatch
 import json
 import os
 import sys
@@ -59,6 +58,7 @@ from common.gguf_naming import (
     gguf_basename,
     gguf_model_name,
     multimodal_model_name,
+    name_matches,
 )
 from common.model_metadata import (
     KIND_MULTIMODAL,
@@ -387,7 +387,7 @@ def marker_covers_file(marker, filename):
     patterns = marker.get("file_patterns")
     if not isinstance(patterns, list) or not patterns:
         return True
-    return any(isinstance(p, str) and fnmatch.fnmatch(filename, p) for p in patterns)
+    return any(isinstance(p, str) and name_matches(filename, p) for p in patterns)
 
 
 def marker_is_multimodal(marker):
