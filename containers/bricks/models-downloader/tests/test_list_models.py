@@ -286,6 +286,13 @@ def test_marker_covers_only_the_files_it_names():
     assert list_models.marker_covers_file({"file_patterns": "*.gguf"}, "Qwen3-0.6B-Q4_0.gguf") is True
 
 
+def test_marker_covers_a_file_whose_quantization_is_lowercase():
+    """The download of "*Q4_0*.gguf" fetches "...-q4_0.gguf": that file is the one pending."""
+    marker = {"file_patterns": ["*Q4_0*.gguf"]}
+    assert list_models.marker_covers_file(marker, "minerva-7b-instruct-v1.0-q4_0.gguf") is True
+    assert list_models.marker_covers_file(marker, "minerva-7b-instruct-v1.0-q8_0.gguf") is False
+
+
 def test_find_llamacpp_marker_leaves_another_quantization_installed(tmp_path):
     """One repository directory holds every quantization downloaded from that repository."""
     base = tmp_path / "models"

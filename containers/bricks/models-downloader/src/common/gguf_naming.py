@@ -44,12 +44,22 @@ exists, and tells the models.ini scan which recordless files are out-of-the-box
 models to backfill.
 """
 
+import fnmatch
 from typing import NamedTuple
 
 from common.model_metadata import MULTIMODAL_SUFFIX, ORIGIN_USER
 from common.models_list import MODELS_LIST_PATH, _iter_platform_variables, get_model_subdir, load_models_list
 
 GGUF_SUFFIX = ".gguf"
+
+
+def name_matches(name, pattern):
+    """fnmatch *name* against *pattern*, ignoring case on every platform.
+
+    Publishers spell the same quantization ``Q4_0`` and ``q4_0``; ``fnmatch.fnmatch``
+    would ignore case on Windows only, and match neither spelling but its own on Linux.
+    """
+    return fnmatch.fnmatchcase(name.lower(), pattern.lower())
 
 
 def multimodal_model_name(name):
