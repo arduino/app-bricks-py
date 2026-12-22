@@ -2,12 +2,11 @@
 #
 # SPDX-License-Identifier: MPL-2.0
 
-import struct
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import BinaryIO, TypedDict
 
-from arduino.app_internal.core.audio import AudioDetector
+from arduino.app_internal.core.audio import AudioDetector, read_wav_for_model, split_into_windows
 from arduino.app_peripherals.microphone import BaseMicrophone
 from arduino.app_utils import brick, Logger
 
@@ -19,6 +18,14 @@ class AudioClassificationResult(TypedDict):
 
     class_name: str
     confidence: float
+
+
+class AudioClassificationWindow(TypedDict):
+    """One window of an audio file, with its bounds in seconds and the score of every class from 0 to 1."""
+
+    start: float
+    end: float
+    scores: dict[str, float]
 
 
 class AudioClassificationException(Exception):
@@ -80,72 +87,73 @@ class AudioClassification(AudioDetector):
 
     @staticmethod
     def classify_from_file(audio_path: str | BinaryIO, confidence: float = 0.8) -> AudioClassificationResult | None:
-        """Classify audio content from a WAV file.
-
-        Supported sample widths:
-            - 8-bit unsigned
-            - 16-bit signed
-            - 24-bit signed
-            - 32-bit signed
+        """Classify a whole WAV file.
 
         Args:
-            audio_path (str | BinaryIO): Path to the `.wav` audio file to classify, or a binary
-                file-like object (e.g. `io.BytesIO`) holding its content.
-            confidence (float, optional): Minimum confidence threshold (0.0–1.0) required
-                for a detection to be considered valid. Defaults to 0.8 (80%).
+            audio_path (str | BinaryIO): Path to the `.wav` file, or a binary file-like object holding its content.
+            confidence (float, optional): Minimum average score, between 0.0 and 1.0. Defaults to 0.8.
 
         Returns:
-            dict | None: A dictionary with keys:
-            - ``class_name`` (str): The detected sound class.
-            - ``confidence`` (float): Confidence score of the detection.
-            Returns None if no valid classification is found.
+            AudioClassificationResult | None: The class with the highest average score over the windows and its
+            confidence in percent, or None when no class reaches the threshold.
 
         Raises:
-            AudioClassificationException: If the file cannot be found, read, or processed.
-            ValueError: If the file uses an unsupported sample width.
+            AudioClassificationException: If the file cannot be read or converted, or if the model runner fails.
+        """
+        windows = list(AudioClassification.classify_from_file_stream(audio_path))
+        mean_scores = {label: sum(window["scores"].get(label, 0.0) for window in windows) / len(windows) for label in windows[0]["scores"]}
+        try:
+            best_match = AudioDetector.get_best_match({"result": {"classification": mean_scores}}, confidence)
+        except ValueError as e:
+            raise AudioClassificationException(str(e))
+        if not best_match:
+            return None
+        class_name, mean_confidence = best_match
+        return {"class_name": class_name, "confidence": mean_confidence}
+
+    @staticmethod
+    def classify_from_file_stream(audio_path: str | BinaryIO) -> Iterator[AudioClassificationWindow]:
+        """Classify a WAV file window by window.
+
+        Args:
+            audio_path (str | BinaryIO): Path to the `.wav` file, or a binary file-like object holding its content.
+
+        Returns:
+            Iterator[AudioClassificationWindow]: One item per window.
+
+        Raises:
+            AudioClassificationException: If the file cannot be read or converted, or if the model runner fails.
         """
         try:
-            with wave.open(audio_path, "rb") as wf:
-                # Get WAV file properties
-                n_channels = wf.getnchannels()
-                samp_width = wf.getsampwidth()
-                n_frames = wf.getnframes()
-                frames = wf.readframes(n_frames)
-
-                # Unpack audio data
-                features: list[float] = []
-                if samp_width == 1:
-                    # 8-bit audio (unsigned char)
-                    fmt = f"{n_frames * n_channels}B"
-                    features = list(struct.unpack(fmt, frames))
-                elif samp_width == 2:
-                    # 16-bit audio (signed short)
-                    fmt = f"{n_frames * n_channels}h"
-                    features = list(struct.unpack(fmt, frames))
-                elif samp_width == 3:
-                    # 24-bit audio (custom unpacking as struct doesn't have a direct 3-byte type)
-                    for i in range(0, len(frames), 3):
-                        # Interpret 3 bytes as a signed 24-bit integer
-                        value = int.from_bytes(frames[i : i + 3], byteorder="little", signed=True)
-                        features.append(value)
-                elif samp_width == 4:
-                    # 32-bit audio (signed int)
-                    fmt = f"{n_frames * n_channels}i"
-                    features = list(struct.unpack(fmt, frames))
-                else:
-                    raise ValueError(f"Unsupported sample width: {samp_width} bytes. Cannot process this WAV file.")
-                classification = AudioClassification.infer_from_features(features)
-                best_match = AudioDetector.get_best_match(classification, confidence)
-                if not best_match:
-                    return None
-                keyword, confidence = best_match
-                if keyword and confidence:
-                    return {"class_name": keyword, "confidence": confidence}
+            model_info = AudioClassification.get_model_info()
+            if model_info is None:
+                raise AudioClassificationException("The model runner did not return the model information.")
+            samples = read_wav_for_model(audio_path, model_info)
+        except AudioClassificationException:
+            raise
         except FileNotFoundError:
             raise AudioClassificationException(f"File not found: {audio_path}")
         except wave.Error as e:
             raise AudioClassificationException(f"Error reading WAV file '{audio_path}': {e}")
+        except ValueError as e:
+            raise AudioClassificationException(str(e))
         except Exception as e:
             raise AudioClassificationException(f"An unexpected error occurred while processing '{audio_path}': {e}")
 
-        return None
+        frequency = model_info.frequency
+        window_size = int(model_info.input_features_count / model_info.axis_count)
+
+        def classify_windows() -> Iterator[AudioClassificationWindow]:
+            for start, window in split_into_windows(samples, window_size):
+                response = AudioClassification.infer_from_features(window.flatten().tolist())
+                result = response.get("result") if response else None
+                scores: dict[str, float] | None = result.get("classification") if result else None
+                if not scores:
+                    raise AudioClassificationException(f"The model runner failed to classify the window starting at {start / frequency:.2f} s.")
+                yield {
+                    "start": start / frequency,
+                    "end": (start + window_size) / frequency,
+                    "scores": {label: float(score) for label, score in scores.items()},
+                }
+
+        return classify_windows()

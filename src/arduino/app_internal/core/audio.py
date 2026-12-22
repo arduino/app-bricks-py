@@ -8,11 +8,15 @@ import inspect
 import threading
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, BinaryIO
+
+import numpy as np
 
 from arduino.app_internal.core import EdgeImpulseRunnerFacade
+from arduino.app_internal.core.ei import EdgeImpulseModelInfo
 from arduino.app_peripherals.microphone import Microphone, BaseMicrophone
 from arduino.app_utils import Logger, SlidingWindowBuffer, brick
+from arduino.app_utils.audio import read_wav, resample
 
 logger = Logger("AudioDetector")
 
@@ -20,6 +24,8 @@ logger = Logger("AudioDetector")
 # the worker checks whether the brick is still running before pulling again. Without it stop() leaves
 # the loop waiting for a window that never comes, and the worker thread never terminates.
 _WINDOW_PULL_TIMEOUT_S = 0.1
+
+_WINDOW_SLIDE_RATIO = 0.4
 
 
 class AudioDetector(EdgeImpulseRunnerFacade):
@@ -57,7 +63,7 @@ class AudioDetector(EdgeImpulseRunnerFacade):
 
         self._window_size = int(model_info.input_features_count / model_info.axis_count)
         self._duration = model_info.input_features_count / model_info.axis_count * model_info.interval_ms
-        self._buffer = SlidingWindowBuffer(self._window_size, slide_amount=math.floor(self._window_size * 0.4))
+        self._buffer = SlidingWindowBuffer(self._window_size, slide_amount=math.floor(self._window_size * _WINDOW_SLIDE_RATIO))
 
         self.handlers: dict[str, Callable[[], None]] = {}  # Dictionary to hold handlers for different keywords
         self.handlers_lock = threading.Lock()
@@ -186,6 +192,53 @@ class AudioDetector(EdgeImpulseRunnerFacade):
         except Exception as e:
             logger.exception(f"Error running inference: {e}")
             time.sleep(1)  # Sleep briefly to avoid tight loop in case of errors
+
+
+def read_wav_for_model(audio: str | BinaryIO, model_info: EdgeImpulseModelInfo) -> np.ndarray:
+    """Read a WAV file as the int16 samples the model expects, one row per frame and one column per axis.
+
+    Raises:
+        ValueError: If the sample width is not supported, the channels do not fit the axes of the model, or
+            the file is empty.
+    """
+    samples, rate = read_wav(audio)
+    channels = samples.shape[1]
+
+    conversions: list[str] = []
+    if rate != model_info.frequency:
+        conversions.append(f"from {rate} Hz to {model_info.frequency} Hz")
+    if channels != model_info.axis_count:
+        if model_info.axis_count != 1:
+            raise ValueError(f"The WAV has {channels} channels but the model needs {model_info.axis_count}.")
+        samples = samples.mean(axis=1, keepdims=True)
+        conversions.append(f"from {channels} channels to 1")
+
+    if rate != model_info.frequency:
+        samples = resample(samples, rate, model_info.frequency)
+    if len(samples) == 0:
+        raise ValueError("The WAV contains no audio samples.")
+    samples = np.clip(np.rint(samples), -32768, 32767).astype(np.int16)
+
+    if conversions:
+        logger.info(f"Converted the WAV to the model format, {' and '.join(conversions)}.")
+
+    window_size = int(model_info.input_features_count / model_info.axis_count)
+    if len(samples) < window_size:
+        logger.warning(
+            f"The WAV lasts {len(samples) / model_info.frequency:.2f} s, less than the {window_size / model_info.frequency:.2f} s "
+            "the model needs, so the missing part was filled with silence."
+        )
+        samples = np.concatenate([samples, np.zeros((window_size - len(samples), samples.shape[1]), dtype=np.int16)])
+    return samples
+
+
+def split_into_windows(samples: np.ndarray, window_size: int) -> list[tuple[int, np.ndarray]]:
+    """Cut samples into the windows a model classifies, each paired with the frame it starts at."""
+    last_start = len(samples) - window_size
+    starts = list(range(0, last_start + 1, math.floor(window_size * _WINDOW_SLIDE_RATIO)))
+    if starts[-1] != last_start:
+        starts.append(last_start)
+    return [(start, samples[start : start + window_size]) for start in starts]
 
 
 def _extract_classification(item: dict[str, Any] | None, confidence: float) -> list[dict[str, str]] | None:
