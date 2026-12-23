@@ -255,6 +255,143 @@ class TestALSASharedMode:
         assert pcm_registry.get_last_instance().device == expected
 
 
+class TestALSABacklog:
+    """Test how much audio the device keeps while the app is not reading."""
+
+    @staticmethod
+    def _imposing_period(period_size):
+        """Return a PCM factory for a device that uses its own chunk size, as the shared device does."""
+        real_pcm = alsaaudio.PCM
+
+        def factory(**kwargs):
+            kwargs["periodsize"] = period_size
+            return real_pcm(**kwargs)
+
+        return factory
+
+    def test_default_keeps_the_alsa_default(self, pcm_registry):
+        """Test that nothing changes in how the device is opened when backlog_s is not given."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0")
+        assert mic.backlog_s is None
+
+        with patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", wraps=alsaaudio.PCM) as pcm:
+            mic.start()
+
+        assert pcm.call_count == 1
+        assert "periods" not in pcm.call_args.kwargs
+
+    @pytest.mark.parametrize(
+        "device, shared, expected",
+        [
+            ("CARD=SomeCard,DEV=0", False, "plughw:CARD=0,DEV=0"),
+            ("CARD=SomeCard,DEV=0", True, "plug_card_0_dev_0_mic"),
+            ("pipewire:NODE=SomeNode", True, "pipewire:NODE=SomeNode"),
+        ],
+    )
+    def test_backlog_applies_to_every_device(self, pcm_registry, device, shared, expected):
+        """Test that exclusive, shared and PipeWire devices all keep the requested audio."""
+        mic = ALSAMicrophone(device=device, sample_rate=16000, buffer_size=256, shared=shared, backlog_s=0.4)
+        mic.start()
+
+        pcm = pcm_registry.get_last_instance()
+        assert pcm.device == expected
+        assert pcm.periods == 25  # 0.4 s at 16 kHz in chunks of 256 frames
+        assert mic.buffer_size == 256
+
+    def test_backlog_never_keeps_less_than_the_default(self, pcm_registry):
+        """Test that a backlog shorter than four chunks keeps four chunks."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", sample_rate=16000, buffer_size=1024, backlog_s=0.01)
+        mic.start()
+
+        assert pcm_registry.get_last_instance().periods == 4
+
+    def test_backlog_follows_the_chunk_size_of_the_device(self, pcm_registry):
+        """Test that the device is reopened when it uses a chunk size other than the requested one."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", sample_rate=16000, buffer_size=1024, backlog_s=2.0)
+
+        with patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=self._imposing_period(160)) as pcm:
+            mic.start()
+
+        assert pcm.call_count == 2
+        assert pcm.call_args_list[0].kwargs["periods"] == 32  # Worked out from the requested chunk size
+        assert pcm.call_args_list[1].kwargs["periods"] == 200  # 2 s at 16 kHz in chunks of 160 frames
+        assert mic.buffer_size == 160
+        assert pcm_registry.get_last_instance().info()["buffer_size"] >= 2.0 * 16000
+
+    def test_backlog_is_kept_on_reopen(self, pcm_registry):
+        """Test that the device keeps the requested audio when it is opened again."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", sample_rate=16000, buffer_size=256, backlog_s=0.4)
+        mic.start()
+        mic.stop()
+        mic.start()
+
+        assert pcm_registry.get_last_instance().periods == 25
+
+    def test_short_device_warns_and_works(self, pcm_registry):
+        """Test that a device that can't keep the requested audio is used anyway, with a warning."""
+        real_pcm = alsaaudio.PCM
+
+        def capped(**kwargs):
+            kwargs["periods"] = min(kwargs.get("periods", 4), 8)
+            return real_pcm(**kwargs)
+
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", sample_rate=16000, buffer_size=256, backlog_s=0.4)
+
+        with (
+            patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=capped),
+            patch("arduino.app_peripherals.microphone.alsa_microphone.logger.warning") as warning,
+        ):
+            mic.start()
+
+        assert mic.is_started()
+        assert any("backlog_s" in str(call) and "0.128s" in str(call) for call in warning.call_args_list)
+
+    def test_refused_backlog_falls_back_to_the_default(self, pcm_registry):
+        """Test that the device is opened as usual when it refuses the requested audio."""
+        real_pcm = alsaaudio.PCM
+
+        def refusing(**kwargs):
+            if "periods" in kwargs:
+                raise alsaaudio.ALSAAudioError("Invalid argument")
+            return real_pcm(**kwargs)
+
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", backlog_s=0.4)
+
+        with (
+            patch("arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM", side_effect=refusing),
+            patch("arduino.app_peripherals.microphone.alsa_microphone.logger.warning") as warning,
+        ):
+            mic.start()
+
+        assert mic.is_started()
+        assert pcm_registry.get_last_instance().periods == 4
+        assert any("Using the default" in str(call) for call in warning.call_args_list)
+
+    def test_busy_device_still_raises(self):
+        """Test that a busy device is reported as such when a backlog is requested."""
+        mic = ALSAMicrophone(device="CARD=SomeCard,DEV=0", backlog_s=0.4)
+
+        with patch(
+            "arduino.app_peripherals.microphone.alsa_microphone.alsaaudio.PCM",
+            side_effect=alsaaudio.ALSAAudioError("Device or resource busy"),
+        ):
+            with pytest.raises(MicrophoneOpenError, match="busy"):
+                mic.start()
+
+    @pytest.mark.parametrize("backlog_s", [0, -1, float("nan"), float("inf")])
+    def test_bad_backlog_raises_config_error(self, backlog_s):
+        """Test that a backlog that is not a positive number of seconds is refused."""
+        with pytest.raises(MicrophoneConfigError, match="backlog_s"):
+            ALSAMicrophone(device="CARD=SomeCard,DEV=0", backlog_s=backlog_s)
+
+    def test_backlog_through_the_factory(self, pcm_registry):
+        """Test that Microphone() passes the backlog to the local microphone."""
+        mic = Microphone(device=0, sample_rate=16000, buffer_size=256, backlog_s=0.4)
+        mic.start()
+
+        assert pcm_registry.get_last_instance().periods == 25
+
+
 class TestALSADeviceDisconnection:
     """Test ALSA device disconnection handling."""
 

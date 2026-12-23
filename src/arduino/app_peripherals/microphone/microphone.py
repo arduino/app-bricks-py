@@ -149,6 +149,11 @@ class Microphone:
                         shared. Default: True.
                     auto_reconnect (bool): Whether to automatically attempt to reconnect
                         if the microphone connection is lost. Default: True.
+                    backlog_s (float | None): How much audio, in seconds, the device keeps
+                        while the app is not reading, before audio is lost. It adds no
+                        delay while the app keeps up. A device opened with shared=True
+                        keeps a fixed amount: a warning tells when it is less than
+                        requested. None keeps four chunks of buffer_size. Default: None.
                 WebSocket Microphone Parameters:
                     port (int): WebSocket server port. Default: 8080
                     timeout (float): Connection timeout in seconds. Default: 3.0
