@@ -373,8 +373,11 @@ def gstreamer_caps(width: int, height: int, fps: int) -> str:
     The OPE hardware ISP lists GRAY8 before its colour formats, so NV12 is requested explicitly and reaches the
     appsink as is: the application converts it to BGR several times faster than GStreamer does. The CPU soft ISP
     outputs RGB, which GStreamer converts to BGR.
+
+    The frame rate is left out: libcamerasrc does not apply it, and rejects any value above the one of the mode the
+    sensor was left in (21 fps at full resolution, as after a boot), which stalls the pipeline without frames.
     """
-    caps = f"width={width},height={height},framerate={fps}/1"
+    caps = f"width={width},height={height}"
     if ope_present():
         return f"video/x-raw,format=NV12,{caps}"
     return f"video/x-raw,{caps} ! videoconvert ! video/x-raw,format=BGR"

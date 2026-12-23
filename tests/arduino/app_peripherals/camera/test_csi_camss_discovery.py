@@ -84,15 +84,22 @@ def test_gstreamer_caps_request_nv12_from_the_ope_isp(monkeypatch):
     """OPE lists GRAY8 first: NV12 is fixed and delivered to the appsink without a GStreamer conversion."""
     monkeypatch.setattr(csi_camss_discovery, "ope_present", lambda: True)
 
-    assert csi_camss_discovery.gstreamer_caps(640, 480, 30) == "video/x-raw,format=NV12,width=640,height=480,framerate=30/1"
+    assert csi_camss_discovery.gstreamer_caps(640, 480, 30) == "video/x-raw,format=NV12,width=640,height=480"
 
 
 def test_gstreamer_caps_convert_the_soft_isp_output_to_bgr(monkeypatch):
     monkeypatch.setattr(csi_camss_discovery, "ope_present", lambda: False)
 
-    assert csi_camss_discovery.gstreamer_caps(1280, 720, 30) == (
-        "video/x-raw,width=1280,height=720,framerate=30/1 ! videoconvert ! video/x-raw,format=BGR"
-    )
+    assert csi_camss_discovery.gstreamer_caps(1280, 720, 30) == ("video/x-raw,width=1280,height=720 ! videoconvert ! video/x-raw,format=BGR")
+
+
+@pytest.mark.parametrize("ope", [True, False])
+@pytest.mark.parametrize("fps", [10, 30, 60])
+def test_gstreamer_caps_do_not_constrain_the_frame_rate(monkeypatch, ope, fps):
+    """libcamerasrc fails the negotiation when the requested rate is above the one of the current sensor mode."""
+    monkeypatch.setattr(csi_camss_discovery, "ope_present", lambda: ope)
+
+    assert "framerate" not in csi_camss_discovery.gstreamer_caps(1280, 720, fps)
 
 
 def _media_devices(*drivers):
