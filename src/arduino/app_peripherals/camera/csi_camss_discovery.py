@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import threading
 
-from .errors import CameraOpenError
+from .errors import CameraConfigError, CameraOpenError
 
 
 def _iowr(type_char: str, nr: int, size: int) -> int:
@@ -19,6 +19,7 @@ def _iowr(type_char: str, nr: int, size: int) -> int:
 
 
 _PLATFORM_DRIVERS = "/sys/bus/platform/drivers"
+_I2C_DEVICES = "/sys/bus/i2c/devices"
 
 
 def camss_driver_present() -> bool:
@@ -300,14 +301,44 @@ def resolve_camera_name(i2c_addr: str) -> str:
 # CAMSS BACKEND INTERFACE (used by CSICamera)
 
 
+def _undetected_ports() -> list[int]:
+    """
+    Return the sorted list of CSI ports configured on the carrier whose camera did not answer.
+
+    Such a sensor is an I2C device without a driver, and the camera power supply it depends on is
+    named after the port. The I2C bus numbers change across reboots.
+    """
+    ports: set[int] = set()
+    for supplier in glob.glob(f"{_I2C_DEVICES}/*/supplier:platform:cam-pwr-csi*"):
+        m = re.search(r"cam-pwr-csi(\d+)$", supplier)
+        if m and not os.path.lexists(os.path.join(os.path.dirname(supplier), "driver")):
+            ports.add(int(m.group(1)))
+    return sorted(ports)
+
+
 def list_camera_ids() -> list[int]:
-    """Return the sorted list of CSIPHY indices with a sensor attached."""
+    """
+    Return the sorted list of CSIPHY indices with a sensor attached.
+
+    Raises:
+        CameraConfigError: If a configured CSI port has no camera. qcom-camss links the sensors only
+            once all the configured ones have been found, so no camera is usable.
+    """
     media_dev = find_camss_media_device()
     ids = set()
     for csiphy_name, _ in scan_sensor_i2c_addresses(media_dev):
         m = re.search(r"msm_csiphy(\d+)", csiphy_name)
         if m:
             ids.add(int(m.group(1)))
+
+    if not ids and (ports := _undetected_ports()):
+        names = ", ".join(f"camera{port}" for port in ports)
+        raise CameraConfigError(
+            f"No camera detected on CSI port {names}, which is configured to have one",
+            hint="Every configured CSI port needs its camera, otherwise the ones on the other ports do not work either. "
+            "Power off the board and check the camera connection or, if the port is unused, "
+            f"set {names} to 'none' with arduino-linux-config and reboot.",
+        )
     return sorted(ids)
 
 

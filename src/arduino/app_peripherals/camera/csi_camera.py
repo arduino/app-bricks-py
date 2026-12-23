@@ -14,7 +14,7 @@ from arduino.app_utils import Logger
 
 from . import csi_camss_discovery, csi_camx_discovery
 from .camera import BaseCamera
-from .errors import CameraOpenError, CameraReadError
+from .errors import CameraConfigError, CameraOpenError, CameraReadError
 
 
 logger = Logger("CSICamera")
@@ -115,10 +115,15 @@ class CSICamera(BaseCamera):
 
         Returns:
             list[int]: List of CSI camera indices.
+
+        Raises:
+            CameraConfigError: If the CSI ports are configured differently from the connected cameras.
         """
         try:
             backend = _get_backend()
             return backend.list_camera_ids()
+        except CameraConfigError:
+            raise
         except Exception as e:
             logger.error(f"Error listing available cameras: {e}")
             return []
@@ -130,10 +135,15 @@ class CSICamera(BaseCamera):
 
         Returns:
             list[str]: List of CSI camera device paths.
+
+        Raises:
+            CameraConfigError: If the CSI ports are configured differently from the connected cameras.
         """
         try:
             backend = _get_backend()
             return [backend.get_camera_identifier(camera_id) for camera_id in backend.list_camera_ids()]
+        except CameraConfigError:
+            raise
         except Exception as e:
             logger.error(f"Error listing available cameras: {e}")
             return []
@@ -172,7 +182,7 @@ class CSICamera(BaseCamera):
             case int() | str():
                 ordinal = int(device)
                 if ordinal < 0 or ordinal >= len(camera_ids):
-                    raise CameraOpenError(f"Camera index {ordinal} out of range. Available: 0-{len(camera_ids) - 1}")
+                    raise CameraOpenError(f"Camera index {ordinal} out of range: {len(camera_ids)} CSI camera(s) available")
 
                 return camera_ids[ordinal]
 

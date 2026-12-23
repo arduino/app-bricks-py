@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from arduino.app_peripherals.camera import CameraOpenError, csi_camss_discovery
+from arduino.app_peripherals.camera import Camera, CameraConfigError, CameraOpenError, csi_camss_discovery
 
 
 @pytest.fixture
@@ -129,3 +129,53 @@ def test_resolve_camera_name_raises_without_a_match():
     with patch.object(csi_camss_discovery.subprocess, "run", return_value=MagicMock(stdout=_DEVICE_MONITOR_OUTPUT)):
         with pytest.raises(CameraOpenError, match="No camera matches I2C address"):
             csi_camss_discovery.resolve_camera_name("3-0010")
+
+
+@pytest.fixture
+def i2c_devices(tmp_path, monkeypatch):
+    """Add devices to a simulated /sys/bus/i2c/devices, as (name, suppliers, driver bound)."""
+    monkeypatch.setattr(csi_camss_discovery, "_I2C_DEVICES", str(tmp_path))
+
+    def add(name, *suppliers, bound):
+        device = tmp_path / name
+        device.mkdir()
+        for supplier in suppliers:
+            (device / f"supplier:{supplier}").touch()
+        if bound:
+            (device / "driver").symlink_to("../../../bus/i2c/drivers/imx219")  # Dangling: only the link matters
+
+    return add
+
+
+@pytest.fixture
+def port_0_without_camera(i2c_devices, monkeypatch):
+    """Both CSI ports configured, only port 1 with its camera: camss links none. The bus number is not the port."""
+    i2c_devices("1-0026", "regulator:regulator.0", bound=True)
+    i2c_devices("2-0010", "i2c:1-0026", "platform:cam-pwr-csi0", bound=False)
+    i2c_devices("3-0010", "i2c:1-0026", "platform:cam-pwr-csi1", bound=True)
+    monkeypatch.setattr(csi_camss_discovery, "find_camss_media_device", _media_devices("qcom-camss"))
+    monkeypatch.setattr(csi_camss_discovery, "scan_sensor_i2c_addresses", lambda media_dev: [])
+    monkeypatch.setattr(csi_camss_discovery, "setup_gstreamer", lambda: None)
+    monkeypatch.setattr("arduino.app_peripherals.camera.csi_camera.detect_camera_stack", lambda: "camss")
+    monkeypatch.setattr("arduino.app_peripherals.camera.v4l_camera.V4LCamera.list_cameras", staticmethod(lambda: []))
+
+
+@pytest.mark.parametrize("args", [(), (0,), ("csi:0",), ("csi:CAMERA1",)])
+def test_a_configured_port_without_camera_is_reported_by_every_selection(port_0_without_camera, args):
+    with pytest.raises(CameraConfigError, match="No camera detected on CSI port camera0") as error:
+        Camera(*args)
+
+    assert "set camera0 to 'none' with arduino-linux-config" in error.value.hint
+
+
+def test_no_camera_is_listed_when_no_port_is_configured(port_0_without_camera, tmp_path, monkeypatch):
+    monkeypatch.setattr(csi_camss_discovery, "_I2C_DEVICES", str(tmp_path / "empty"))
+
+    assert csi_camss_discovery.list_camera_ids() == []
+
+
+def test_the_linked_cameras_are_listed_even_if_another_port_is_empty(port_0_without_camera, monkeypatch):
+    """The empty port is an error only as long as it takes the other cameras down."""
+    monkeypatch.setattr(csi_camss_discovery, "scan_sensor_i2c_addresses", lambda media_dev: [("msm_csiphy1", "3-0010")])
+
+    assert csi_camss_discovery.list_camera_ids() == [1]
