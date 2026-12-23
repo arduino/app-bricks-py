@@ -10,7 +10,7 @@ import os
 import wave
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 
 if TYPE_CHECKING:
     # numpy is imported where it is used: arduino.app_utils imports this module, a module-level import would slow down every app start
@@ -398,3 +398,82 @@ class AudioClip:
         if isinstance(audio, (str, bytes, bytearray, memoryview)) or hasattr(audio, "dtype"):
             return [cls.from_input(audio)]  # pyright: ignore[reportArgumentType]
         return [cls.from_input(clip) for clip in audio]
+
+
+_RESAMPLE_ZERO_CROSSINGS = 32
+_RESAMPLE_PASSBAND = 0.95
+_RESAMPLE_KAISER_BETA = 8.6
+
+
+def read_wav(audio: str | BinaryIO) -> tuple[np.ndarray[Any, Any], int]:
+    """Read the samples of a WAV file.
+
+    Args:
+        audio (str | BinaryIO): Path to the `.wav` file, or a binary file-like object holding its content.
+
+    Returns:
+        tuple[np.ndarray, int]: The samples as float64 on the 16 bit scale, with one row per frame and one
+        column per channel, and the sample rate in Hz.
+
+    Raises:
+        FileNotFoundError: If the file does not exist.
+        wave.Error: If the content is not a WAV file.
+        ValueError: If the sample width is not 8, 16, 24 or 32 bit.
+    """
+    import numpy as np
+
+    with wave.open(audio, "rb") as wav_file:
+        channels = wav_file.getnchannels()
+        sample_width = wav_file.getsampwidth()
+        rate = wav_file.getframerate()
+        frames = wav_file.readframes(wav_file.getnframes())
+
+    match sample_width:
+        case 1:
+            samples = (np.frombuffer(frames, dtype=np.uint8).astype(np.float64) - 128) * 256
+        case 2:
+            samples = np.frombuffer(frames, dtype="<i2").astype(np.float64)
+        case 3:
+            raw = np.frombuffer(frames, dtype=np.uint8).reshape(-1, 3).astype(np.int32)
+            unsigned = raw[:, 0] | raw[:, 1] << 8 | raw[:, 2] << 16
+            samples = ((unsigned ^ 0x800000) - 0x800000) / 256
+        case 4:
+            samples = np.frombuffer(frames, dtype="<i4") / 65536
+        case _:
+            raise ValueError(f"Unsupported sample width: {sample_width} bytes. Cannot process this WAV file.")
+    return samples.reshape(-1, channels), rate
+
+
+def resample(samples: np.ndarray[Any, Any], input_rate: int, output_rate: int) -> np.ndarray[Any, Any]:
+    """Resample audio to another sample rate.
+
+    Args:
+        samples (np.ndarray): Audio with one row per frame and one column per channel.
+        input_rate (int): Sample rate of `samples`, in Hz.
+        output_rate (int): Sample rate to convert to, in Hz.
+
+    Returns:
+        np.ndarray: The resampled audio as float64, in the same layout.
+    """
+    import numpy as np
+
+    cutoff = min(1.0, output_rate / input_rate) * _RESAMPLE_PASSBAND
+    half_width = _RESAMPLE_ZERO_CROSSINGS / cutoff
+    reach = math.ceil(half_width)
+    offsets = np.arange(-reach + 1, reach + 1)
+
+    divisor = math.gcd(input_rate, output_rate)
+    phases, step = output_rate // divisor, input_rate // divisor
+    distance = (np.arange(phases) / phases)[:, None] - offsets[None, :]
+    taper = np.i0(_RESAMPLE_KAISER_BETA * np.sqrt(1.0 - np.clip(np.abs(distance) / half_width, 0.0, 1.0) ** 2))
+    weights = cutoff * np.sinc(cutoff * distance) * taper
+    weights /= weights.sum(axis=1, keepdims=True)
+
+    position = np.arange(len(samples) * output_rate // input_rate, dtype=np.int64) * step
+    first, phase = position // phases, position % phases
+    silence = np.zeros((reach + 1, samples.shape[1]))
+    padded = np.concatenate([silence[:reach], samples, silence])
+    resampled = np.zeros((len(position), samples.shape[1]))
+    for tap, offset in enumerate(offsets):
+        resampled += weights[phase, tap, None] * padded[first + offset + reach]
+    return resampled

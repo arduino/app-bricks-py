@@ -46,7 +46,14 @@ classification = AudioClassification.classify_from_file("glass_breaking.wav")
 print("Result:", classification)
 ```
 
-The constructor accepts an optional microphone and a confidence threshold: `AudioClassification(mic=None, confidence=0.8)`. `classify_from_file(audio_path, confidence=0.8)` is a static method that returns a `{"class_name": ..., "confidence": ...}` dict, or `None` when nothing exceeds the threshold.
+or window by window:
+
+```python
+for window in AudioClassification.classify_from_file_stream("glass_breaking.wav"):
+    print(window["start"], window["end"], window["scores"])
+```
+
+The constructor accepts an optional microphone and a confidence threshold: `AudioClassification(mic=None, confidence=0.8)`. `classify_from_file(audio_path, confidence=0.8)` is a static method that classifies the whole file. It converts the WAV to the format the model expects, classifies it window by window and returns the class with the highest average confidence as a `{"class_name": ..., "confidence": ...}` dict, or `None` when that average does not exceed the threshold. `classify_from_file_stream(audio_path)` yields one `{"start": ..., "end": ..., "scores": ...}` dict per window instead, with the window bounds in seconds and the score of every class between 0 and 1.
 
 ## Audio Classification Working Principle
 
