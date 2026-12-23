@@ -109,3 +109,8 @@ def get_camera_identifier(camera_id: int) -> str:
 def gstreamer_source(camera_id: int) -> str:
     """Build the qtiqmmfsrc GStreamer source element for the given CamX camera id."""
     return f"qtiqmmfsrc camera={camera_id}"
+
+
+def gstreamer_caps(width: int, height: int, fps: int) -> str:
+    """Build the GStreamer caps between qtiqmmfsrc and the appsink, converting to BGR."""
+    return f"video/x-raw,width={width},height={height},framerate={fps}/1 ! videoconvert ! video/x-raw,format=BGR"

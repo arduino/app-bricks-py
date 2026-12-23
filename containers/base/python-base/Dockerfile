@@ -54,19 +54,19 @@ FROM ${REGISTRY}app-bricks/python-slim:${BASE_IMAGE_VERSION} AS production
 ARG DEBIAN_FRONTEND=noninteractive
 ARG FFMPEG_LIBS_URL=https://github.com/arduino/app-bricks-py/releases/download/media-stack%2F1.2.0/ffmpeg-libs-7.1.5-0+deb13u1.tar.gz
 ARG FFMPEG_LIBS_DIGEST=sha256:cdc63fc4d7eae1b8587808779f2752e020e79915e2d61abb27b5c857e775060f
-ARG LIBCAMERA_DEB_URL=https://github.com/arduino/app-bricks-py/releases/download/libcamera%2F0.7.1-qcom4/libcamera0.7_0.7.1-1.bpo13+1qcom4_arm64.deb
-ARG LIBCAMERA_DEB_DIGEST=sha256:958b7fb3d1a851542fddd5f54a259c685f1301945a3b10bce4fa15cf7886ef0f
-ARG LIBCAMERA_IPA_DEB_URL=https://github.com/arduino/app-bricks-py/releases/download/libcamera%2F0.7.1-qcom4/libcamera-ipa_0.7.1-1.bpo13+1qcom4_arm64.deb
-ARG LIBCAMERA_IPA_DEB_DIGEST=sha256:04ed476cd08acc897297f47b2a35e13fc71e459156b69be0bf7364a80bfac283
-ARG GSTREAMER_LIBCAMERA_DEB_URL=https://github.com/arduino/app-bricks-py/releases/download/libcamera%2F0.7.1-qcom4/gstreamer1.0-libcamera_0.7.1-1.bpo13+1qcom4_arm64.deb
-ARG GSTREAMER_LIBCAMERA_DEB_DIGEST=sha256:c5c38c5ddd9689cc4dd07cc433c85c325c408a67e631499679e67a616099e4f1
+ARG LIBCAMERA_DEB_URL=https://github.com/arduino/app-bricks-py/releases/download/libcamera%2F0.8.0-qcom1/libcamera0.8_0.8.0-2.bpo13+1qcom1_arm64.deb
+ARG LIBCAMERA_DEB_DIGEST=sha256:9ffc97d3548eab455ff0cbd498b9abc1e545beec5422f99ae076434bd8b39261
+ARG LIBCAMERA_IPA_DEB_URL=https://github.com/arduino/app-bricks-py/releases/download/libcamera%2F0.8.0-qcom1/libcamera-ipa_0.8.0-2.bpo13+1qcom1_arm64.deb
+ARG LIBCAMERA_IPA_DEB_DIGEST=sha256:d1769ccbffccbfdaa1999f7ddeed2a969336162a77621c9ca7e689fa326844fd
+ARG GSTREAMER_LIBCAMERA_DEB_URL=https://github.com/arduino/app-bricks-py/releases/download/libcamera%2F0.8.0-qcom1/gstreamer1.0-libcamera_0.8.0-2.bpo13+1qcom1_arm64.deb
+ARG GSTREAMER_LIBCAMERA_DEB_DIGEST=sha256:1469ba95d23487878a410f95b21144cb071a9604dd08ee4e4f8dff613e5cd3a9
 ARG QTIQMMFSRC_URL=https://github.com/arduino/app-bricks-py/releases/download/media-stack%2F1.2.0/qtiqmmfsrc-0.1.3.tar.gz
 ARG QTIQMMFSRC_DIGEST=sha256:02b52cfd4696b074ccbdf280de8622f355c477d0cc5b5fe4dad70d709e3c2d21
 ARG GSTREAMER_PLUGINS_GOOD_DEB_URL=https://github.com/arduino/app-bricks-py/releases/download/media-stack%2F1.2.0/gstreamer1.0-plugins-good_1.26.2-1+deb13u2_arm64.deb
 ARG GSTREAMER_PLUGINS_GOOD_DEB_DIGEST=sha256:639ef6ba154641fb36d8b84aafee4e57b38e54fc12da8403648671152a4b8219
 
 ADD --checksum=${FFMPEG_LIBS_DIGEST} ${FFMPEG_LIBS_URL} /tmp/ffmpeg-libs.tar.gz
-ADD --checksum=${LIBCAMERA_DEB_DIGEST} ${LIBCAMERA_DEB_URL} /tmp/libcamera0.7.deb
+ADD --checksum=${LIBCAMERA_DEB_DIGEST} ${LIBCAMERA_DEB_URL} /tmp/libcamera0.8.deb
 ADD --checksum=${LIBCAMERA_IPA_DEB_DIGEST} ${LIBCAMERA_IPA_DEB_URL} /tmp/libcamera-ipa.deb
 ADD --checksum=${GSTREAMER_LIBCAMERA_DEB_DIGEST} ${GSTREAMER_LIBCAMERA_DEB_URL} /tmp/gstreamer1.0-libcamera.deb
 ADD --checksum=${QTIQMMFSRC_DIGEST} ${QTIQMMFSRC_URL} /tmp/qtiqmmfsrc.tar.gz
@@ -106,7 +106,7 @@ RUN set -ex; \
     apt-mark hold libavcodec61 libavformat61 libavutil59 libswscale8 libswresample5 gstreamer1.0-plugins-good; \
     # Install dependencies for running CSI cameras (libcamera, gstreamer introspection, qtiqmmfsrc)
     apt-get install -y --no-install-recommends --no-install-suggests libgirepository-2.0-0 gir1.2-glib-2.0 gir1.2-gstreamer-1.0 libpisp-common libboost-filesystem1.83.0 libboost-log1.83.0 libboost-thread1.83.0 libpisp1 libegl1 libgles2 libyaml-0-2 liblttng-ust1 libdw1t64 libyuv0; \
-    dpkg -i /tmp/libcamera0.7.deb /tmp/libcamera-ipa.deb /tmp/gstreamer1.0-libcamera.deb; \
+    dpkg -i /tmp/libcamera0.8.deb /tmp/libcamera-ipa.deb /tmp/gstreamer1.0-libcamera.deb; \
     mkdir -p /tmp/qtiqmmfsrc; \
     tar -xzf /tmp/qtiqmmfsrc.tar.gz -C /tmp/qtiqmmfsrc; \
     apt-get install -y --no-install-recommends --no-install-suggests --allow-downgrades /tmp/qtiqmmfsrc/*.deb; \
@@ -147,6 +147,10 @@ RUN set -ex; \
     python -m compileall /usr/local/lib
 
 COPY conf/libcamera.yaml /etc/libcamera/configuration.yaml
+# Keep libcamera on the CPU soft ISP. On the OPE hardware ISP (kernel 7.2) libcamera 0.8.0-qcom1 aborts the process on
+# about 1 camera stop in 8 (assertion queuedRequests_.empty() in PipelineHandler::stop()). Remove once the package
+# fixes it.
+ENV NO_OPE=1
 
 # Baked fastrpc DSP path config for all supported devices. The startup script
 # below copies it into /usr/share/hexagon-dsp/conf.d as
